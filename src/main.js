@@ -1,2 +1,6 @@
 import "./style.css";
-import "./shaka";
+import { Connection } from "./ndn";
+import { mediaPlayer } from "./shaka";
+
+await Connection();
+await mediaPlayer();
