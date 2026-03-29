@@ -8,7 +8,9 @@
   </head>
   <body>
     <!-- video container  -->
-    <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+    <div
+      class="flex min-h-screen flex-col items-center justify-center bg-gray-100 p-4"
+    >
       <div
         data-shaka-player-container
         id="video-container"
@@ -22,9 +24,195 @@
           class="h-full w-full object-contain"
         ></video>
       </div>
+      <!-- 
+    AWAL KONTAINER UTAMA AKSI VIDEO (ID: main-action-container-9922)
+    Kontainer ini berfungsi sebagai baris interaksi utama yang meniru layout YouTube, 
+    berisi informasi channel, tombol subscribe, dan tombol aksi khusus. 
+-->
+      <div
+        id="main-action-container-9922"
+        class="flex flex-wrap items-start justify-between gap-4 p-4 font-sans"
+      >
+        <!-- Area Grup Tombol Aksi (Kanan) -->
+        <div id="action-buttons-group-808" class="flex items-center gap-2">
+          <!-- Opsi: Download Stream Data -->
+          <button
+            id="btn-download-stream-909"
+            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
+          >
+            <svg
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+              ></path>
+            </svg>
+            <span>Download stream data</span>
+          </button>
+
+          <!-- Opsi: Play -->
+          <button
+            id="btn-play-direct-1010"
+            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
+          >
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"></path>
+            </svg>
+            <span>Play</span>
+          </button>
+
+          <!-- Opsi: Type Protocol Scream -->
+          <button
+            id="btn-protocol-scream-2020"
+            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
+          >
+            <svg
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+              ></path>
+            </svg>
+            <span>HTTP</span>
+          </button>
+          <!-- Opsi: Connection Info (BARU) -->
+          <button
+            id="btn-connection-info-4040"
+            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
+          >
+            <svg
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"
+              ></path>
+            </svg>
+            <span class="flex flex-col items-start leading-none">
+              <span class="text-[10px] uppercase opacity-60">Connection</span>
+              <span>Server: SG-Primary-01</span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <!-- 
+    AKHIR KONTAINER UTAMA AKSI VIDEO (ID: main-action-container-9922) 
+-->
     </div>
     <!-- video container  -->
 
+    <!-- START: StatsTable Component -->
+    <div
+      id="stats-table-container"
+      class="w-full overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-200"
+    >
+      <table class="min-w-full text-sm text-left text-gray-700">
+        <!-- Header -->
+        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+          <tr>
+            <th id="col-key" class="px-4 py-3">Key</th>
+            <th id="col-type" class="px-4 py-3">Type</th>
+          </tr>
+        </thead>
+
+        <!-- Body -->
+        <tbody class="divide-y divide-gray-200">
+          <tr class="hover:bg-gray-50">
+            <td id="width-key" class="px-4 py-3 font-medium">width</td>
+            <td id="width-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="height-key" class="px-4 py-3 font-medium">height</td>
+            <td id="height-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="streamBandwidth-key" class="px-4 py-3 font-medium">
+              streamBandwidth
+            </td>
+            <td id="streamBandwidth-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="decodedFrames-key" class="px-4 py-3 font-medium">
+              decodedFrames
+            </td>
+            <td id="decodedFrames-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="droppedFrames-key" class="px-4 py-3 font-medium">
+              droppedFrames
+            </td>
+            <td id="droppedFrames-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="estimatedBandwidth-key" class="px-4 py-3 font-medium">
+              estimatedBandwidth
+            </td>
+            <td id="estimatedBandwidth-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="stallsDetected-key" class="px-4 py-3 font-medium">
+              stallsDetected
+            </td>
+            <td id="stallsDetected-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="completionPercent-key" class="px-4 py-3 font-medium">
+              completionPercent
+            </td>
+            <td id="completionPercent-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="loadLatency-key" class="px-4 py-3 font-medium">
+              loadLatency
+            </td>
+            <td id="loadLatency-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="playTime-key" class="px-4 py-3 font-medium">playTime</td>
+            <td id="playTime-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="pauseTime-key" class="px-4 py-3 font-medium">pauseTime</td>
+            <td id="pauseTime-type" class="px-4 py-3">number</td>
+          </tr>
+
+          <tr class="hover:bg-gray-50">
+            <td id="bufferingTime-key" class="px-4 py-3 font-medium">
+              bufferingTime
+            </td>
+            <td id="bufferingTime-type" class="px-4 py-3">number</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <!-- END: StatsTable Component -->
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

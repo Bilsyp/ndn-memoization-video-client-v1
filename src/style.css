@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+body {
+  margin: 0;
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+#root {
+  width: 100%;
+  max-width: 1200px;
+}
