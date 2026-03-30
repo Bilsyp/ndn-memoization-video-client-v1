@@ -1,6 +1,7 @@
 import shaka from "shaka-player/dist/shaka-player.ui";
 import "shaka-player/dist/controls.css";
 import { shakaNDN } from "../ndn";
+import { NDNABR } from ".";
 export default async function initPlayer(params) {
   const videoContainerElement = document.querySelector("#video-container");
   const videoElement = document.querySelector("video");
@@ -16,6 +17,9 @@ export default async function initPlayer(params) {
   const player = controls.getPlayer();
   const video = controls.getVideo();
   registerNetworkPlugin();
+  player.configure({
+    abrFactory: () => new NDNABR(player, shakaNDN),
+  });
   // Programmatically configure the Chromecast Receiver App Id and Android
   // Receiver Compatibility.
   ui.configure({
