@@ -140,35 +140,102 @@ export default class NdnAiAbrManager {
     }
   }
   segmentDownloaded(deltaTimeMs, numBytes, allowSwitch, request, context) {
+    // Ambil data sample terakhir untuk update bandwidth estimator
     const { bytes, timeMs } = this.lastNdnStats;
+
+    // Kalau ada sample valid, masukkan ke estimator biar makin akurat
     if (bytes > 0 && timeMs > 0) {
       this.bandwidthEstimator_.addSample(timeMs, bytes);
     }
-    // 3. AMBIL HASIL ESTIMASI YANG SUDAH HALUS
-    // Kita kasih default 500kbps (500,000 bps) jika data belum cukup
-    const estimatedBps = this.bandwidthEstimator_.getEstimate(500000);
-    const estimatedMbps = estimatedBps / 1e6;
+
+    // Ambil estimasi bandwidth (default 500kbps jika belum cukup data)
+    // Convert ke Mbps biar sesuai dengan skala di model
+    const estimatedMbps = this.bandwidthEstimator_.getEstimate(500000) / 1e6;
+
+    // Ambil estimasi cepat & lambat untuk hitung kestabilan jaringan
     const fastEst = this.bandwidthEstimator_.fast.getEstimate();
     const slowEst = this.bandwidthEstimator_.slow.getEstimate();
-    const volatility = Math.abs(fastEst - slowEst) / (slowEst + 0.1);
 
+    // Hitung volatility (0 = stabil, 1 = sangat fluktuatif)
+    const volRaw = Math.abs(fastEst - slowEst) / (slowEst + 1e-6);
+    const volatility = Math.min(volRaw, 1.0);
+
+    // Ambil data internal NDN (cwnd, rtt, dll)
     const ndnInternal = this.NdnPlugin_.getInternals();
-    // 2. Hitung Rata-rata CWND (Smoothing 5 data terakhir)
-    const rawCwnd = ndnInternal.ca.cwnd;
-    this.cwndHistory.push(rawCwnd);
-    if (this.cwndHistory.length > 5) this.cwndHistory.shift();
-    const avgCwnd =
-      this.cwndHistory.reduce((a, b) => a + b, 0) / this.cwndHistory.length;
-    // 3. Susun State (Sesuai draf kita)
+
+    // =========================
+    // LAST BITRATE (INDEX)
+    // =========================
+
+    // Ambil semua track lalu urutkan berdasarkan bandwidth (kecil → besar)
+    const tracks = this.player_.getVariantTracks();
+    tracks.sort((a, b) => a.bandwidth - b.bandwidth);
+
+    // Cari index track yang sedang aktif (hasil: 0,1,2,...)
+    const activeIndex = tracks.findIndex((t) => t.active);
+
+    // Fallback ke 0 jika tidak ditemukan
+    const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
+
+    // Normalisasi index bitrate ke range 0–1 (asumsi max index = 2)
+    const lastBrNorm = lastExecIndex / 2.0;
+
+    // =========================
+    // BUFFER (DALAM DETIK)
+    // =========================
+
+    // Ambil target buffer maksimum dari player (misal 30 detik)
+    const goal = this.player_.getConfiguration().streaming.bufferingGoal;
+
+    // Convert buffer fullness (0–1) menjadi detik
+    const bufferInSeconds = this.player_.getBufferFullness() * goal;
+
+    // Normalisasi buffer ke 0–1 (sesuai training: buffer / 30)
+    const buffer_norm = Math.min(bufferInSeconds / 30.0, 1.0);
+
+    // =========================
+    // SAFETY BUFFER
+    // =========================
+
+    // Hitung jarak dari zona bahaya (threshold = 5 detik)
+    // Jika buffer < 5 → hasil 0 (bahaya)
+    // Jika > 5 → semakin besar nilainya semakin aman
+    const safety_norm = Math.min(
+      Math.max(0, bufferInSeconds - 5.0) / 15.0,
+      1.0,
+    );
+
+    // =========================
+    // FINAL STATE (OBJECT - mudah debug)
+    // =========================
     const state = {
-      buffer: Math.min(this.player_.getBufferFullness(), 15), // Skala max 15s
-      throughput: estimatedMbps, // Mbps
-      cwnd: avgCwnd,
-      rtt: ndnInternal.rtte.sRtt,
-      segment: this.segmentCounter++,
+      buffer: buffer_norm, // Level buffer (0–1)
+      throughput: Math.min(estimatedMbps / 10.0, 1.0), // Kapasitas network (0–1)
+      last_bitrate: lastBrNorm, // Posisi kualitas saat ini (0–1)
+      safety: safety_norm, // Jarak dari zona rebuffer (0–1)
+      volatility: volatility, // Stabilitas jaringan (0–1)
+      cwnd: Math.min(ndnInternal.ca.cwnd / 100.0, 1.0), // Congestion window (0–1)
+      rtt: Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0), // Latency (0–1)
     };
 
-    // 4. KIRIM KE BRIDGE
+    // =========================
+    // OPSI: FORMAT ARRAY (SESUAI MODEL PPO)
+    // =========================
+    /*
+  const state = {
+    observations: [
+      buffer_norm,
+      Math.min(estimatedMbps / 10.0, 1.0),
+      lastBrNorm,
+      safety_norm,
+      volatility,
+      Math.min(ndnInternal.ca.cwnd / 100.0, 1.0),
+      Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0),
+    ],
+  };
+  */
+
+    // Kirim state ke bridge untuk diproses model
     this.sendStateToBridge(state);
   }
 }
