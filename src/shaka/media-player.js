@@ -20,8 +20,7 @@ export default async function initPlayer(params) {
   player.configure({
     abrFactory: () => new NDNABR(player, shakaNDN),
   });
-  // Programmatically configure the Chromecast Receiver App Id and Android
-  // Receiver Compatibility.
+
   ui.configure({
     // Set the castReceiverAppId
     castReceiverAppId: "07AEE832",
@@ -34,10 +33,6 @@ export default async function initPlayer(params) {
 
   try {
     await player.load(manifestUri);
-    videoElement.addEventListener("timeupdate", () => {
-      const test = getNDNMetrics(shakaNDN);
-      console.log(test);
-    });
   } catch (error) {}
 }
 let cwndHistory = [];

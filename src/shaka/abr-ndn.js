@@ -1,3 +1,5 @@
+import BandwidthEstimator from "./Ewma_Estimator";
+
 export default class NdnAiAbrManager {
   constructor(player, NdnPlugin) {
     this.player_ = player;
@@ -9,6 +11,28 @@ export default class NdnAiAbrManager {
     this.config_ = null;
     this.cwndHistory = [];
     this.segmentCounter = 0;
+
+    this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws");
+    this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
+    this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
+
+    this.lastNdnStats = { bytes: 0, timeMs: 0 }; // Tempat menyimpan data sementara
+    this.tpHistory = [];
+
+    // PASANG FILTER DI SINI (Cukup sekali seumur hidup objek ini)
+    this.player_
+      .getNetworkingEngine()
+      .registerResponseFilter((type, response) => {
+        // Kita hanya tertarik pada segmen video/audio, bukan manifest
+        if (response.data && response.timeMs) {
+          this.lastNdnStats = {
+            bytes: response.data.byteLength,
+            timeMs: response.timeMs,
+          };
+          // console.log("📊 Data NDN Tertangkap:", this.lastNdnStats);
+        }
+      });
+    this.bandwidthEstimator_ = new BandwidthEstimator();
   }
   init(switchCallback) {
     this.switch_ = switchCallback;
@@ -26,8 +50,6 @@ export default class NdnAiAbrManager {
     this.variants_ = variants;
   }
   chooseVariant(preferFastSwitching) {
-    console.log("test");
-
     return this.variants_[0];
   }
   enable() {
@@ -39,41 +61,7 @@ export default class NdnAiAbrManager {
   disable() {
     this.enabled_ = false;
   }
-  segmentDownloaded(deltaTimeMs, numBytes, allowSwitch, request, context) {
-    // 1. Ambil data internal dari Plugin NDN (Data Paling Jujur)
-    const ndnInternal = this.NdnPlugin_.getInternals();
 
-    // 2. Ambil metrik real-time
-    const currentRtt = ndnInternal.rtte.sRtt; // smoothed RTT
-    const currentCwnd = ndnInternal.ca.cwnd; // Congestion Window
-    // Simpan ke history (maksimal 5 data terakhir)
-    this.cwndHistory.push(currentCwnd);
-    if (this.cwndHistory.length > 5) this.cwndHistory.shift();
-
-    // Hitung rata-rata agar stabil
-    const avgCwnd =
-      this.cwndHistory.reduce((a, b) => a + b, 0) / this.cwndHistory.length;
-    // 3. Ambil Throughput (Bandwidth) dari statistik Shaka
-    // Shaka sudah menghitung estimasi bandwidth yang lebih stabil di getStats()
-    const stats = this.player_.getStats();
-    const currentThroughput = stats.estimatedBandwidth / 1e6; // Ubah ke Mbps
-
-    // 4. Ambil Buffer
-    const currentBuffer = this.getBufferFullnessScaled(this.player_, 15);
-    console.log(currentBuffer);
-    // --- SEKARANG KITA PUNYA STATE UNTUK DETEKTIF ---
-    const state = {
-      buffer: currentBuffer,
-      throughput: currentThroughput,
-      cwnd: avgCwnd,
-      rtt: currentRtt,
-      segment: this.segmentCounter++, // Kita hitung sendiri segmen ke-berapa
-    };
-
-    // Jalankan Quantization
-    const quantizedName = this.getQuantizedName(state);
-    console.log("Mencari di Mading NDN:", quantizedName);
-  }
   trySuggestStreams() {}
   getBandwidthEstimate() {}
   playbackRateChanged(rate) {
@@ -131,5 +119,54 @@ export default class NdnAiAbrManager {
     // HASILNYA: Nama unik untuk mencari di Mading (Router NDN)
     // Contoh: /ndn/memo/s1/safe/mid/stable
     return `/ndn/memo/s${s}/${b}/${w}/${c}`;
+  }
+  // Fungsi khusus untuk mengirim data
+  sendStateToBridge(state) {
+    if (this.bridgeSocket.readyState === WebSocket.OPEN) {
+      const payload = {
+        type: "STATE_UPDATE",
+        timestamp: Date.now(),
+        payload: {
+          buffer: state.buffer,
+          throughput: state.throughput,
+          cwnd: state.cwnd,
+          rtt: state.rtt,
+          segment: state.segment,
+        },
+      };
+
+      this.bridgeSocket.send(JSON.stringify(payload));
+      // console.log("📤 State terkirim ke Bridge:", state.segment);
+    }
+  }
+  segmentDownloaded(deltaTimeMs, numBytes, allowSwitch, request, context) {
+    const { bytes, timeMs } = this.lastNdnStats;
+    if (bytes > 0 && timeMs > 0) {
+      this.bandwidthEstimator_.addSample(timeMs, bytes);
+    }
+    // 3. AMBIL HASIL ESTIMASI YANG SUDAH HALUS
+    // Kita kasih default 500kbps (500,000 bps) jika data belum cukup
+    const estimatedBps = this.bandwidthEstimator_.getEstimate(500000);
+    const estimatedMbps = estimatedBps / 1e6;
+
+    const ndnInternal = this.NdnPlugin_.getInternals();
+    // 2. Hitung Rata-rata CWND (Smoothing 5 data terakhir)
+    const rawCwnd = ndnInternal.ca.cwnd;
+    this.cwndHistory.push(rawCwnd);
+    if (this.cwndHistory.length > 5) this.cwndHistory.shift();
+    const avgCwnd =
+      this.cwndHistory.reduce((a, b) => a + b, 0) / this.cwndHistory.length;
+
+    // 3. Susun State (Sesuai draf kita)
+    const state = {
+      buffer: Math.min(this.player_.getBufferFullness(), 15), // Skala max 15s
+      throughput: estimatedMbps, // Mbps
+      cwnd: avgCwnd,
+      rtt: ndnInternal.rtte.sRtt,
+      segment: this.segmentCounter++,
+    };
+
+    // 4. KIRIM KE BRIDGE
+    this.sendStateToBridge(state);
   }
 }
