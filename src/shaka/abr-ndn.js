@@ -148,6 +148,9 @@ export default class NdnAiAbrManager {
     // Kita kasih default 500kbps (500,000 bps) jika data belum cukup
     const estimatedBps = this.bandwidthEstimator_.getEstimate(500000);
     const estimatedMbps = estimatedBps / 1e6;
+    const fastEst = this.bandwidthEstimator_.fast.getEstimate();
+    const slowEst = this.bandwidthEstimator_.slow.getEstimate();
+    const volatility = Math.abs(fastEst - slowEst) / (slowEst + 0.1);
 
     const ndnInternal = this.NdnPlugin_.getInternals();
     // 2. Hitung Rata-rata CWND (Smoothing 5 data terakhir)
@@ -156,7 +159,6 @@ export default class NdnAiAbrManager {
     if (this.cwndHistory.length > 5) this.cwndHistory.shift();
     const avgCwnd =
       this.cwndHistory.reduce((a, b) => a + b, 0) / this.cwndHistory.length;
-
     // 3. Susun State (Sesuai draf kita)
     const state = {
       buffer: Math.min(this.player_.getBufferFullness(), 15), // Skala max 15s
