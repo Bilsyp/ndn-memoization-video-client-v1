@@ -11,7 +11,7 @@ export default class NdnAiAbrManager {
     this.config_ = null;
     this.cwndHistory = [];
     this.segmentCounter = 0;
-
+    this.nextBestVariant = null;
     this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws");
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
@@ -49,11 +49,27 @@ export default class NdnAiAbrManager {
     this.stop();
   }
   setVariants(variants) {
-    this.variants_ = variants;
+    // 1. Sortir: Rendah ke Tinggi (Agar Index 0 = Paling Kecil)
+    const sortedVariants = variants.sort((a, b) => a.bandwidth - b.bandwidth);
+
+    // 2. Ambil 3 track saja (Low, Mid, High)
+    // Jika manifest punya 5 track, kita ambil index 0, tengah, dan terakhir
+    if (sortedVariants.length > 3) {
+      this.variants_ = [
+        sortedVariants[0], // Low
+        sortedVariants[Math.floor(sortedVariants.length / 2)], // Mid
+        sortedVariants[sortedVariants.length - 1], // High
+      ];
+    } else {
+      this.variants_ = sortedVariants;
+    }
+
+    console.log(
+      "✅ ABR Tracks Synced:",
+      this.variants_.map((v) => v.bandwidth / 1e6 + " Mbps"),
+    );
   }
-  chooseVariant(preferFastSwitching) {
-    return this.variants_[0];
-  }
+
   enable() {
     this.enabled_ = true;
     if (this.variants_.length) {
@@ -114,89 +130,64 @@ export default class NdnAiAbrManager {
     request,
     context,
   ) {
-    // Ambil data sample terakhir untuk update bandwidth estimator
-    const { bytes, timeMs } = this.lastNdnStats;
+    this._updateBandwidthEstimator();
+    if (allowSwitch && this.enabled_) {
+      const { estimatedMbps, volatility } = this._getBandwidthInfo();
+      const { lastBrNorm } = this._getTrackInfo();
+      const { bufferInSeconds, buffer_norm, safety_norm } =
+        this._getBufferInfo();
+      const ndnInternal = this.NdnPlugin_.getInternals();
 
-    // Kalau ada sample valid, masukkan ke estimator biar makin akurat
-    if (bytes > 0 && timeMs > 0) {
-      this.bandwidthEstimator_.addSample(timeMs, bytes);
-    }
-
-    // Ambil estimasi bandwidth (default 500kbps jika belum cukup data)
-    // Convert ke Mbps biar sesuai dengan skala di model
-    const estimatedMbps = this.bandwidthEstimator_.getEstimate(500000) / 1e6;
-
-    // Ambil estimasi cepat & lambat untuk hitung kestabilan jaringan
-    const fastEst = this.bandwidthEstimator_.fast.getEstimate();
-    const slowEst = this.bandwidthEstimator_.slow.getEstimate();
-
-    // Hitung volatility (0 = stabil, 1 = sangat fluktuatif)
-    const volRaw = Math.abs(fastEst - slowEst) / (slowEst + 1e-6);
-    const volatility = Math.min(volRaw, 1.0);
-
-    // Ambil data internal NDN (cwnd, rtt, dll)
-    const ndnInternal = this.NdnPlugin_.getInternals();
-
-    // Ambil semua track lalu urutkan berdasarkan bandwidth (kecil → besar)
-    const tracks = this.player_.getVariantTracks();
-    tracks.sort((a, b) => a.bandwidth - b.bandwidth);
-    // Cari index track yang sedang aktif (hasil: 0,1,2,...)
-    const activeIndex = tracks.findIndex((t) => t.active);
-    // Fallback ke 0 jika tidak ditemukan
-    const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
-    // Normalisasi index bitrate ke range 0–1 (asumsi max index = 2)
-    const lastBrNorm = lastExecIndex / 2.0;
-    // Ambil target buffer maksimum dari player (misal 30 detik)
-    const goal = this.player_.getConfiguration().streaming.bufferingGoal;
-    // Convert buffer fullness (0–1) menjadi detik
-    const bufferInSeconds = this.player_.getBufferFullness() * goal;
-
-    // Normalisasi buffer ke 0–1 (sesuai training: buffer / 30)
-    const buffer_norm = Math.min(bufferInSeconds / 30.0, 1.0);
-
-    const safety_norm = Math.min(
-      Math.max(0, bufferInSeconds - 5.0) / 15.0,
-      1.0,
-    );
-
-    const state = {
-      buffer: bufferInSeconds,
-      throughput: estimatedMbps,
-      cwnd: ndnInternal.ca.cwnd,
-      segment: this.segmentCounter++,
-    };
-    // =========================
-    // OPSI: FORMAT ARRAY (SESUAI MODEL PPO)
-    // =========================
-    const stateNorm = {
-      type: "INFERENCE_REQUEST",
-      observations: [
+      const state = this._buildState(
+        bufferInSeconds,
+        estimatedMbps,
+        ndnInternal,
+      );
+      const memoName = this.getQuantizedName(state);
+      const cachedAction = await this.checkNDNMemo(memoName);
+      const observations = this._buildObservations(
         buffer_norm,
-        Math.min(estimatedMbps / 10.0, 1.0),
+        estimatedMbps,
         lastBrNorm,
         safety_norm,
         volatility,
-        Math.min(ndnInternal.ca.cwnd / 100.0, 1.0),
-        Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0),
-      ],
-    };
-
-    // Kirim state ke bridge untuk diproses model
-    this.sendStateToBridge(stateNorm);
-    const memoName = this.getQuantizedName(state);
-    const cachedAction = await this.checkNDNMemo(memoName);
-    if (cachedAction !== null) {
-      console.log(
-        `🎯 [NDN HIT] Menggunakan keputusan dari Router: Bitrate ${cachedAction}`,
+        ndnInternal,
       );
-      this.nextBestVariant = this.variants_[cachedAction];
-      // Berhenti di sini, tidak perlu repot-repot nanya AI
-      return;
+      if (cachedAction == null) {
+        this.sendStateToBridge({
+          type: "INFERENCE_REQUEST",
+          observations,
+          memoName,
+          raw: state,
+        });
+      } else {
+        this.nextBestVariant_ = this.variants_[cachedAction];
+        this.suggestStreams_(true); // Force switch!
+      }
     }
-    // 3. LANGKAH KEDUA: Jika Mading Kosong, Baru Tanya AI (Bridge)
-    console.log("☁️ [NDN MISS] Bertanya ke Brain AI (Bridge)...");
   }
+  suggestStreams_(force = false) {
+    // Logika interval (Hysteresis) agar tidak pindah-pindah terlalu sering
+    if (!force) {
+      const now = Date.now();
+      const delta = now - this.lastTimeChosenMs_;
+      if (delta < 5000) return; // Tunggu minimal 5 detik antar perpindahan
+    }
 
+    const chosenVariant = this.chooseVariant();
+
+    // EKSEKUSI PERPINDAHAN NYATA
+    if (chosenVariant && this.switch_) {
+      this.lastTimeChosenMs_ = Date.now();
+      this.switch_(chosenVariant);
+    }
+  }
+  chooseVariant() {
+    // Mengembalikan saran terbaru dari NDN/AI
+    // Mengembalikan saran terbaru dari NDN/AI
+
+    return this.nextBestVariant_ || this.variants_[0];
+  }
   async checkNDNMemo(memoName) {
     try {
       console.log(`📡 Mencari memo di jaringan: ${memoName}`);
@@ -204,7 +195,7 @@ export default class NdnAiAbrManager {
       // Kita gunakan consume dari @ndn/endpoint atau library ndnts kamu
       // Set 'lifetime' yang pendek (misal 100ms) agar tidak menghambat streaming
       const consumer = consume(memoName, {
-        retx: 0, // Tidak perlu retransmisi, kalau gak ada di cache router langsung skip saja
+        retx: 2, // Tidak perlu retransmisi, kalau gak ada di cache router langsung skip saja
         lifetime: 100, // milidetik
       });
 
@@ -213,7 +204,6 @@ export default class NdnAiAbrManager {
       // Jika berhasil, decode content-nya (biasanya dalam format string/text)
       const contentText = new TextDecoder().decode(data.content);
       const bitrateIndex = parseInt(contentText);
-
       if (!isNaN(bitrateIndex)) {
         return bitrateIndex;
       }
@@ -224,5 +214,71 @@ export default class NdnAiAbrManager {
       // Kita anggap sebagai "Cache Miss"
       return null;
     }
+  }
+  // ─── 1. Estimasi Bandwidth ───────────────────────────────────────────
+  _updateBandwidthEstimator() {
+    const { bytes, timeMs } = this.lastNdnStats;
+    if (bytes > 0 && timeMs > 0) {
+      this.bandwidthEstimator_.addSample(timeMs, bytes);
+    }
+  }
+
+  _getBandwidthInfo() {
+    const estimatedMbps = this.bandwidthEstimator_.getEstimate(500000) / 1e6;
+    const fastEst = this.bandwidthEstimator_.fast.getEstimate();
+    const slowEst = this.bandwidthEstimator_.slow.getEstimate();
+    const volRaw = Math.abs(fastEst - slowEst) / (slowEst + 1e-6);
+    return {
+      estimatedMbps,
+      volatility: Math.min(volRaw, 1.0),
+    };
+  }
+  // ─── 2. Info Track & Buffer ──────────────────────────────────────────
+  _getTrackInfo() {
+    const tracks = this.player_.getVariantTracks();
+    tracks.sort((a, b) => a.bandwidth - b.bandwidth);
+    const activeIndex = tracks.findIndex((t) => t.active);
+    const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
+    return {
+      lastExecIndex,
+      lastBrNorm: lastExecIndex / 2.0,
+    };
+  }
+  // ─── 3. Build State & Observations ───────────────────────────────────
+  _buildState(bufferInSeconds, estimatedMbps, ndnInternal) {
+    return {
+      buffer: bufferInSeconds,
+      throughput: estimatedMbps,
+      cwnd: ndnInternal.ca.cwnd,
+      segment: this.segmentCounter++,
+    };
+  }
+
+  _buildObservations(
+    buffer_norm,
+    estimatedMbps,
+    lastBrNorm,
+    safety_norm,
+    volatility,
+    ndnInternal,
+  ) {
+    return [
+      buffer_norm,
+      Math.min(estimatedMbps / 10.0, 1.0),
+      lastBrNorm,
+      safety_norm,
+      volatility,
+      Math.min(ndnInternal.ca.cwnd / 100.0, 1.0),
+      Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0),
+    ];
+  }
+  _getBufferInfo() {
+    const goal = this.player_.getConfiguration().streaming.bufferingGoal;
+    const bufferInSeconds = this.player_.getBufferFullness() * goal;
+    return {
+      bufferInSeconds,
+      buffer_norm: Math.min(bufferInSeconds / 30.0, 1.0),
+      safety_norm: Math.min(Math.max(0, bufferInSeconds - 5.0) / 15.0, 1.0),
+    };
   }
 }
