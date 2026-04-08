@@ -2,6 +2,7 @@ import shaka from "shaka-player/dist/shaka-player.ui";
 import "shaka-player/dist/controls.css";
 import { shakaNDN } from "../ndn";
 import { NDNABR } from ".";
+import { QoEMonitor } from "../ndn/QoEMonitor";
 export default async function initPlayer(params) {
   const videoContainerElement = document.querySelector("#video-container");
   const videoElement = document.querySelector("video");
@@ -30,7 +31,19 @@ export default async function initPlayer(params) {
   //   const manifestUri =
   //     "https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd";
   const manifestUri = "ndn:/test/playlist.mpd";
+  const qoeMonitor = new QoEMonitor();
+  player.addEventListener("variantchanged", () => {
+    const variant = player.getVariantTracks().find((t) => t.active);
+    if (variant) qoeMonitor.recordSwitch(variant.bandwidth);
+  });
 
+  player.addEventListener("buffering", (event) => {
+    if (event.buffering) {
+      qoeMonitor.recordStallStart();
+    } else {
+      qoeMonitor.recordStallEnd();
+    }
+  });
   try {
     await player.load(manifestUri);
   } catch (error) {}

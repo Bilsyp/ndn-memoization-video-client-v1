@@ -1,5 +1,9 @@
 import BandwidthEstimator from "./Ewma_Estimator";
 import { consume } from "@ndn/endpoint";
+import { fromUtf8 } from "@ndn/util";
+import { MemoStatsManager } from "../ndn/MemoStatsManager";
+import { LatencyMonitor } from "../ndn/LatencyMonitor";
+import { StabilityMonitor } from "../ndn/StabilityMonitor";
 export default class NdnAiAbrManager {
   constructor(player, NdnPlugin) {
     this.player_ = player;
@@ -12,11 +16,17 @@ export default class NdnAiAbrManager {
     this.cwndHistory = [];
     this.segmentCounter = 0;
     this.nextBestVariant = null;
+    this.pendingAiStartTime = null;
+    this.MemoStatsManager_ = new MemoStatsManager();
+    this.LatencyMonitor_ = new LatencyMonitor();
+    this.StabilityMonitor_ = new StabilityMonitor();
     this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws");
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
     this.bridgeSocket.onmessage = (message) => {
-      // console.log(message);
+      const data = JSON.parse(message.data);
+      this.StabilityMonitor_.checkAdaptation(data.action);
+      this.onAiMessage(data);
     };
 
     this.lastNdnStats = { bytes: 0, timeMs: 0 }; // Tempat menyimpan data sementara
@@ -36,6 +46,7 @@ export default class NdnAiAbrManager {
       });
     this.bandwidthEstimator_ = new BandwidthEstimator();
   }
+
   init(switchCallback) {
     this.switch_ = switchCallback;
   }
@@ -63,11 +74,6 @@ export default class NdnAiAbrManager {
     } else {
       this.variants_ = sortedVariants;
     }
-
-    console.log(
-      "✅ ABR Tracks Synced:",
-      this.variants_.map((v) => v.bandwidth / 1e6 + " Mbps"),
-    );
   }
 
   enable() {
@@ -144,7 +150,9 @@ export default class NdnAiAbrManager {
         ndnInternal,
       );
       const memoName = this.getQuantizedName(state);
+      const startNDN = performance.now();
       const cachedAction = await this.checkNDNMemo(memoName);
+      const endNDN = performance.now();
       const observations = this._buildObservations(
         buffer_norm,
         estimatedMbps,
@@ -154,6 +162,8 @@ export default class NdnAiAbrManager {
         ndnInternal,
       );
       if (cachedAction == null) {
+        this.MemoStatsManager_.recordResult(false);
+        this.pendingAiStartTime = performance.now();
         this.sendStateToBridge({
           type: "INFERENCE_REQUEST",
           observations,
@@ -161,9 +171,20 @@ export default class NdnAiAbrManager {
           raw: state,
         });
       } else {
+        this.MemoStatsManager_.recordResult(true);
+        this.LatencyMonitor_.record("NDN", endNDN - startNDN);
         this.nextBestVariant_ = this.variants_[cachedAction];
         this.suggestStreams_(true); // Force switch!
       }
+    }
+  }
+  onAiMessage(data) {
+    if (data.type === "INFERENCE_RESULT") {
+      const endAI = performance.now();
+      const duration = endAI - this.pendingAiStartTime;
+      this.LatencyMonitor_.record("AI", duration);
+      this.nextBestVariant_ = this.variants_[data.action];
+      this.suggestStreams_(true); // Force switch!
     }
   }
   suggestStreams_(force = false) {
@@ -190,8 +211,6 @@ export default class NdnAiAbrManager {
   }
   async checkNDNMemo(memoName) {
     try {
-      console.log(`📡 Mencari memo di jaringan: ${memoName}`);
-
       // Kita gunakan consume dari @ndn/endpoint atau library ndnts kamu
       // Set 'lifetime' yang pendek (misal 100ms) agar tidak menghambat streaming
       const consumer = consume(memoName, {
@@ -202,9 +221,10 @@ export default class NdnAiAbrManager {
       const data = await consumer;
 
       // Jika berhasil, decode content-nya (biasanya dalam format string/text)
-      const contentText = new TextDecoder().decode(data.content);
+      const contentText = fromUtf8(data.content);
       const bitrateIndex = parseInt(contentText);
       if (!isNaN(bitrateIndex)) {
+        this.StabilityMonitor_.checkAdaptation(bitrateIndex);
         return bitrateIndex;
       }
 

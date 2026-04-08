@@ -28,6 +28,7 @@
     Kontainer ini berfungsi sebagai baris interaksi utama yang meniru layout YouTube, 
     berisi informasi channel, tombol subscribe, dan tombol aksi khusus. 
 -->
+
       <div
         id="main-action-container-9922"
         class="flex flex-wrap items-start justify-between gap-4 p-4 font-sans"
@@ -116,102 +117,414 @@
 -->
     </div>
     <!-- video container  -->
-
-    <!-- START: StatsTable Component -->
-    <div
-      id="stats-table-container"
-      class="w-full overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-200"
-    >
-      <table class="min-w-full text-sm text-left text-gray-700">
+    <div id="container-2-layer" class="grid grid-cols-2">
+      <!-- log container -->
+      <div class="font-mono text-[12px] py-3 max-w-[480px]">
         <!-- Header -->
-        <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
-          <tr>
-            <th id="col-key" class="px-4 py-3">Key</th>
-            <th id="col-type" class="px-4 py-3">Type</th>
-          </tr>
-        </thead>
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-[13px] font-medium text-gray-900 font-sans">
+            NDN Memo Stats
+          </span>
+          <button
+            onclick="resetStats()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            reset
+          </button>
+        </div>
 
-        <!-- Body -->
-        <tbody class="divide-y divide-gray-200">
-          <tr class="hover:bg-gray-50">
-            <td id="width-key" class="px-4 py-3 font-medium">width</td>
-            <td id="width-type" class="px-4 py-3">number</td>
-          </tr>
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-3 gap-2 mb-2.5">
+          <!-- Hits -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">hits</div>
+            <div id="val-hits" class="text-[22px] font-medium text-[#1D9E75]">
+              0
+            </div>
+          </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="height-key" class="px-4 py-3 font-medium">height</td>
-            <td id="height-type" class="px-4 py-3">number</td>
-          </tr>
+          <!-- Misses -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">misses</div>
+            <div id="val-misses" class="text-[22px] font-medium text-[#D85A30]">
+              0
+            </div>
+          </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="streamBandwidth-key" class="px-4 py-3 font-medium">
-              streamBandwidth
-            </td>
-            <td id="streamBandwidth-type" class="px-4 py-3">number</td>
-          </tr>
+          <!-- CHR -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">CHR</div>
+            <div id="val-chr" class="text-[22px] font-medium text-gray-900">
+              0%
+            </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="decodedFrames-key" class="px-4 py-3 font-medium">
-              decodedFrames
-            </td>
-            <td id="decodedFrames-type" class="px-4 py-3">number</td>
-          </tr>
+            <!-- Progress bar -->
+            <div class="h-1 bg-gray-300 rounded mt-1">
+              <div
+                id="chr-bar"
+                class="h-1 bg-[#1D9E75] rounded transition-all duration-400"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+        </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="droppedFrames-key" class="px-4 py-3 font-medium">
-              droppedFrames
-            </td>
-            <td id="droppedFrames-type" class="px-4 py-3">number</td>
-          </tr>
+        <!-- Log Box -->
+        <div
+          id="log-box"
+          class="bg-gray-100 border border-gray-300 rounded-md h-[180px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px]"
+        >
+          <span class="text-gray-400 text-[11px]">
+            — waiting for memo events —
+          </span>
+        </div>
+      </div>
+      <!-- log Container  -->
+      <!-- Latency Monitoring -->
+      <div class="font-mono text-[12px] py-3 max-w-[500px]">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-[13px] font-medium text-gray-900 font-sans">
+            Latency Monitor
+          </span>
+          <button
+            onclick="resetAll()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            reset
+          </button>
+        </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="estimatedBandwidth-key" class="px-4 py-3 font-medium">
-              estimatedBandwidth
-            </td>
-            <td id="estimatedBandwidth-type" class="px-4 py-3">number</td>
-          </tr>
+        <!-- Stats -->
+        <div class="grid grid-cols-3 gap-2 mb-2.5">
+          <!-- NDN -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">avg NDN</div>
+            <div id="v-ndn" class="text-[22px] font-medium text-[#1D9E75]">
+              —
+            </div>
+            <div id="c-ndn" class="text-[10px] text-gray-400">0 samples</div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="stallsDetected-key" class="px-4 py-3 font-medium">
-              stallsDetected
-            </td>
-            <td id="stallsDetected-type" class="px-4 py-3">number</td>
-          </tr>
+            <div class="h-1 bg-gray-300 rounded mt-[5px]">
+              <div
+                id="bar-ndn"
+                class="h-1 rounded transition-all duration-400 bg-[#1D9E75]"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="completionPercent-key" class="px-4 py-3 font-medium">
-              completionPercent
-            </td>
-            <td id="completionPercent-type" class="px-4 py-3">number</td>
-          </tr>
+          <!-- AI -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">avg AI</div>
+            <div id="v-ai" class="text-[22px] font-medium text-[#7F77DD]">
+              —
+            </div>
+            <div id="c-ai" class="text-[10px] text-gray-400">0 samples</div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="loadLatency-key" class="px-4 py-3 font-medium">
-              loadLatency
-            </td>
-            <td id="loadLatency-type" class="px-4 py-3">number</td>
-          </tr>
+            <div class="h-1 bg-gray-300 rounded mt-[5px]">
+              <div
+                id="bar-ai"
+                class="h-1 rounded transition-all duration-400 bg-[#7F77DD]"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="playTime-key" class="px-4 py-3 font-medium">playTime</td>
-            <td id="playTime-type" class="px-4 py-3">number</td>
-          </tr>
+          <!-- Saving -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">NDN saving</div>
+            <div id="v-save" class="text-[22px] font-medium text-gray-900">
+              —
+            </div>
+            <div class="text-[10px] text-gray-400">vs AI server</div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="pauseTime-key" class="px-4 py-3 font-medium">pauseTime</td>
-            <td id="pauseTime-type" class="px-4 py-3">number</td>
-          </tr>
+            <div class="h-1 bg-gray-300 rounded mt-[5px]">
+              <div
+                id="bar-save"
+                class="h-1 rounded transition-all duration-400 bg-[#EF9F27]"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+        </div>
 
-          <tr class="hover:bg-gray-50">
-            <td id="bufferingTime-key" class="px-4 py-3 font-medium">
-              bufferingTime
-            </td>
-            <td id="bufferingTime-type" class="px-4 py-3">number</td>
-          </tr>
-        </tbody>
-      </table>
+        <!-- Log -->
+        <div
+          id="log-boxs"
+          class="bg-gray-100 border border-gray-300 rounded-md h-[160px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px]"
+        >
+          <span class="text-gray-400 text-[11px]">
+            — waiting for latency events —
+          </span>
+        </div>
+      </div>
     </div>
-    <!-- END: StatsTable Component -->
+    <div id="container-3-layer" class="grid grid-cols-2">
+      <div class="py-3 max-w-[520px]">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[13px] font-medium text-gray-900">
+            QoE Monitor
+          </span>
+
+          <div class="flex gap-1.5 items-center">
+            <span
+              id="uptime-badge"
+              class="text-[10px] font-mono text-gray-400 px-2 py-[2px] border border-gray-300 rounded"
+            >
+              00:00
+            </span>
+            <button
+              onclick="resetQoE()"
+              class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+            >
+              reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <!-- Bitrate -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">avg bitrate</div>
+            <div id="v-br" class="text-[20px] font-medium text-[#185FA5]">
+              —
+            </div>
+            <div class="text-[10px] text-gray-400 mt-[2px]">Mbps weighted</div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-br"
+                class="h-1 rounded bg-[#378ADD] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Rebuffer -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">rebuffering</div>
+            <div id="v-rb" class="text-[20px] font-medium text-[#BA7517]">
+              —
+            </div>
+            <div id="sub-rb" class="text-[10px] text-gray-400 mt-[2px]">
+              0.0s total stall
+            </div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-rb"
+                class="h-1 rounded bg-[#EF9F27] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Switch -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">switch freq</div>
+            <div id="v-sw" class="text-[20px] font-medium text-[#7F77DD]">
+              —
+            </div>
+            <div id="sub-sw" class="text-[10px] text-gray-400 mt-[2px]">
+              0 total switches
+            </div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-sw"
+                class="h-1 rounded bg-[#7F77DD] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bitrate History -->
+        <div class="mb-3">
+          <div class="text-[11px] text-gray-400 mb-1 tracking-wide uppercase">
+            bitrate history
+          </div>
+
+          <div id="spark" class="flex items-end gap-[2px] h-[32px] mt-2"></div>
+
+          <div
+            class="flex justify-between text-[10px] text-gray-400 font-mono mt-[2px]"
+          >
+            <span>low</span>
+            <span id="spark-max">—</span>
+          </div>
+        </div>
+
+        <!-- Log -->
+        <div
+          id="log-boxs3"
+          class="bg-gray-100 border border-gray-300 rounded-md h-[140px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px] font-mono"
+        >
+          <span class="text-gray-400 text-[11px]">
+            — waiting for QoE events —
+          </span>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-2 flex gap-1.5 flex-wrap">
+          <button
+            onclick="simSwitch()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            + switch
+          </button>
+          <button
+            onclick="simStall()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            + stall 2s
+          </button>
+          <button
+            onclick="simPlay()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            play sequence
+          </button>
+        </div>
+      </div>
+      <div class="py-3 max-w-[520px]">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[13px] font-medium text-gray-900">
+            Stability Monitor
+          </span>
+
+          <div class="flex items-center gap-2">
+            <span
+              id="status-pill"
+              class="text-[10px] px-2 py-[2px] rounded-full font-medium bg-gray-100 text-gray-400"
+            >
+              idle
+            </span>
+            <button
+              onclick="resetStability()"
+              class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+            >
+              reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <!-- Avg -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">
+              avg convergence
+            </div>
+            <div id="v-avg" class="text-[20px] font-medium text-[#1D9E75]">
+              —
+            </div>
+            <div class="text-[10px] text-gray-400 mt-[2px]">
+              seconds to adapt
+            </div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-avg"
+                class="h-1 rounded bg-[#1D9E75] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Last -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">
+              last convergence
+            </div>
+            <div id="v-last" class="text-[20px] font-medium text-[#185FA5]">
+              —
+            </div>
+            <div id="sub-last" class="text-[10px] text-gray-400 mt-[2px]">
+              no data yet
+            </div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-last"
+                class="h-1 rounded bg-[#378ADD] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Count -->
+          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
+            <div class="text-[11px] text-gray-500 mb-[2px]">events tracked</div>
+            <div id="v-count" class="text-[20px] font-medium text-[#7F77DD]">
+              0
+            </div>
+            <div id="sub-count" class="text-[10px] text-gray-400 mt-[2px]">
+              converged / total
+            </div>
+
+            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+              <div
+                id="bar-count"
+                class="h-1 rounded bg-[#7F77DD] transition-all duration-500"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timeline -->
+        <div class="mb-3">
+          <div class="text-[11px] text-gray-400 mb-1 tracking-wide uppercase">
+            convergence history
+          </div>
+
+          <div id="timeline" class="flex flex-col gap-1">
+            <span class="text-[11px] text-gray-400 font-mono">
+              — no events yet —
+            </span>
+          </div>
+        </div>
+
+        <!-- Log -->
+        <div
+          id="log-boxs4"
+          class="bg-gray-100 border border-gray-300 rounded-md h-[140px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px] font-mono"
+        >
+          <span class="text-gray-400 text-[11px]">
+            — waiting for stability events —
+          </span>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-2 flex gap-1.5 flex-wrap">
+          <button
+            onclick="simEvent('Fast→Slow', 0)"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            event: fast→slow
+          </button>
+          <button
+            onclick="simEvent('Slow→Fast', 3)"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            event: slow→fast
+          </button>
+          <button
+            onclick="simCheck()"
+            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
+          >
+            check adaptation
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- Latency Monitoring -->
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
