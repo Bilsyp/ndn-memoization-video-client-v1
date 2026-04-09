@@ -35,27 +35,6 @@
       >
         <!-- Area Grup Tombol Aksi (Kanan) -->
         <div id="action-buttons-group-808" class="flex items-center gap-2">
-          <!-- Opsi: Download Stream Data -->
-          <button
-            id="btn-download-stream-909"
-            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
-          >
-            <svg
-              class="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-              ></path>
-            </svg>
-            <span>Download stream data</span>
-          </button>
-
           <!-- Opsi: Play -->
           <button
             id="btn-play-direct-1010"
@@ -85,7 +64,7 @@
                 d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
               ></path>
             </svg>
-            <span>HTTP</span>
+            <span>NDN</span>
           </button>
           <!-- Opsi: Connection Info (BARU) -->
           <button
@@ -503,19 +482,19 @@
         <!-- Actions -->
         <div class="mt-2 flex gap-1.5 flex-wrap">
           <button
-            onclick="simEvent('Fast→Slow', 0)"
+            id="simEvent"
             class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
           >
             event: fast→slow
           </button>
           <button
-            onclick="simEvent('Slow→Fast', 3)"
+            id="simEvent2"
             class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
           >
             event: slow→fast
           </button>
           <button
-            onclick="simCheck()"
+            id="simEvent3"
             class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
           >
             check adaptation

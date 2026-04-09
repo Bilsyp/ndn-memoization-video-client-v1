@@ -12,7 +12,7 @@ export default async function connect(preferManual = true) {
   // 1. Opsi A: Mencoba hubungkan ke Router Spesifik (Manual)
   if (preferManual) {
     try {
-      const preferredRouter = "ws://192.168.1.43:9696/ws";
+      const preferredRouter = "ws://192.168.1.14:9696/ws";
       if (preferredRouter) {
         const { face } = await connectToRouter(preferredRouter, {
           H3Transport,

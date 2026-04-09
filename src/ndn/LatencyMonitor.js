@@ -81,7 +81,6 @@ export class LatencyMonitor {
     document.getElementById("bar-save").style.width = saving + "%";
 
     const logBox = document.getElementById("log-boxs");
-    console.log(entry);
     // reset state
     if (!entry) {
       logBox.innerHTML = `<span class="text-gray-400 text-[11px]">— waiting for latency events —</span>`;

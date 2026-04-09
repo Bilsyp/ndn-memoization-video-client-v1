@@ -45,6 +45,16 @@ export default class NdnAiAbrManager {
         }
       });
     this.bandwidthEstimator_ = new BandwidthEstimator();
+    document.getElementById("simEvent").addEventListener("click", () => {
+      simEvent(this.StabilityMonitor_, "Fast→Slow", 0);
+      // console.log("tset");
+    });
+    document.getElementById("simEvent2").addEventListener("click", () => {
+      simEvent(this.StabilityMonitor_, "Slow→Fast", 3);
+    });
+    document.getElementById("simEvent3").addEventListener("click", () => {
+      simCheck(this.StabilityMonitor_);
+    });
   }
 
   init(switchCallback) {
@@ -143,12 +153,21 @@ export default class NdnAiAbrManager {
       const { bufferInSeconds, buffer_norm, safety_norm } =
         this._getBufferInfo();
       const ndnInternal = this.NdnPlugin_.getInternals();
+      const dateObj = this.player_.getPlayheadTimeAsDate();
 
+      // 1. Ambil total detik dari playhead (Epoch ms / 1000)
+      // Untuk VOD, ini akan memberikan detik keberapa video diputar
+      const totalSeconds = Math.floor(dateObj.getTime() / 1000);
+
+      // 2. Buat grup segmen (misal per 10 detik agar cache lebih awet)
+      // Jadi detik 0-9 = s0, detik 10-19 = s1, dst.
       const state = this._buildState(
         bufferInSeconds,
         estimatedMbps,
         ndnInternal,
+        totalSeconds,
       );
+
       const memoName = this.getQuantizedName(state);
       const startNDN = performance.now();
       const cachedAction = await this.checkNDNMemo(memoName);
@@ -265,12 +284,12 @@ export default class NdnAiAbrManager {
     };
   }
   // ─── 3. Build State & Observations ───────────────────────────────────
-  _buildState(bufferInSeconds, estimatedMbps, ndnInternal) {
+  _buildState(bufferInSeconds, estimatedMbps, ndnInternal, segmentGroup) {
     return {
       buffer: bufferInSeconds,
       throughput: estimatedMbps,
       cwnd: ndnInternal.ca.cwnd,
-      segment: this.segmentCounter++,
+      segment: segmentGroup,
     };
   }
 
@@ -301,4 +320,18 @@ export default class NdnAiAbrManager {
       safety_norm: Math.min(Math.max(0, bufferInSeconds - 5.0) / 15.0, 1.0),
     };
   }
+}
+
+function simEvent(stabilityMonitor, label, expectedIndex) {
+  stabilityMonitor.triggerNetworkEvent(label, expectedIndex);
+}
+
+function simCheck(stabilityMonitor) {
+  // random adapt (kadang cocok kadang enggak)
+  const actual = Math.floor(Math.random() * 4);
+  stabilityMonitor.checkAdaptation(actual);
+}
+
+function resetStability(stabilityMonitor) {
+  stabilityMonitor.reset();
 }
