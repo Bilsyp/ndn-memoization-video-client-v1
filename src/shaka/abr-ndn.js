@@ -20,7 +20,7 @@ export default class NdnAiAbrManager {
     this.MemoStatsManager_ = new MemoStatsManager();
     this.LatencyMonitor_ = new LatencyMonitor();
     this.StabilityMonitor_ = new StabilityMonitor();
-    this.bridgeSocket = new WebSocket("ws://202.10.38.238:5151/ws");
+    this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
     this.bridgeSocket.onmessage = (message) => {
