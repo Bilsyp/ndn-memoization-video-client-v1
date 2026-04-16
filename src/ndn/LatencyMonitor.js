@@ -1,7 +1,12 @@
+import Papa from "papaparse";
 export class LatencyMonitor {
   constructor() {
     this.ndnTimes = [];
     this.aiTimes = [];
+    this.history = [];
+    document.querySelector("#btnDownload2").addEventListener("click", () => {
+      this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
+    });
   }
 
   record(type, duration) {
@@ -16,6 +21,7 @@ export class LatencyMonitor {
       type,
       duration,
     };
+    this.history.push(entry);
 
     this.logAverages();
     this.updateUI(entry); // 🔥 inject ke UI
@@ -110,6 +116,30 @@ export class LatencyMonitor {
     if (this.ndnTimes.length + this.aiTimes.length === 1) {
       logBox.innerHTML = "";
     }
+  }
+  downloadHistoryAsCSV(filename = "latency-keputusan.csv") {
+    if (!this.history || this.history.length === 0) {
+      alert("Tidak ada data untuk didownload!");
+      return;
+    }
+
+    const csv = Papa.unparse(this.history, {
+      header: true,
+      quotes: true,
+      newline: "\r\n",
+    });
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 }
 

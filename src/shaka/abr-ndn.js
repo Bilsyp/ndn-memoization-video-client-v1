@@ -20,7 +20,7 @@ export default class NdnAiAbrManager {
     this.MemoStatsManager_ = new MemoStatsManager();
     this.LatencyMonitor_ = new LatencyMonitor();
     this.StabilityMonitor_ = new StabilityMonitor();
-    this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws");
+    this.bridgeSocket = new WebSocket("ws://202.10.38.238:5151/ws");
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
     this.bridgeSocket.onmessage = (message) => {
@@ -233,8 +233,8 @@ export default class NdnAiAbrManager {
       // Kita gunakan consume dari @ndn/endpoint atau library ndnts kamu
       // Set 'lifetime' yang pendek (misal 100ms) agar tidak menghambat streaming
       const consumer = consume(memoName, {
-        retx: 2, // Tidak perlu retransmisi, kalau gak ada di cache router langsung skip saja
-        lifetime: 100, // milidetik
+        retx: 0, // Tidak perlu retransmisi, kalau gak ada di cache router langsung skip saja
+        lifetime: 100, // milideti
       });
 
       const data = await consumer;

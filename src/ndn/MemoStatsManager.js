@@ -1,8 +1,13 @@
+import Papa from "papaparse";
+
 export class MemoStatsManager {
   constructor() {
     this.hits = 0;
     this.misses = 0;
     this.history = [];
+    document.querySelector("#btnDownload").addEventListener("click", () => {
+      this.downloadHistoryAsCSV("history.csv"); // pakai arrow function agar `this` tetap bound ke class
+    });
   }
 
   recordResult(isHit) {
@@ -85,6 +90,34 @@ export class MemoStatsManager {
 
     // auto scroll ke bawah
     logBox.scrollTop = logBox.scrollHeight;
+  }
+  downloadHistoryAsCSV(filename = "history.csv") {
+    if (!this.history || this.history.length === 0) {
+      alert("Tidak ada data untuk didownload!");
+      return;
+    }
+    const formattedHistory = this.history.map((entry) => ({
+      time: entry.time,
+      isHit: entry.isHit ? "HIT" : "MISS",
+      ratio: entry.ratio,
+    }));
+    const csv = Papa.unparse(formattedHistory, {
+      header: true,
+      quotes: true,
+      newline: "\r\n",
+    });
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 }
 
