@@ -12,7 +12,7 @@ export default async function connect(preferManual = true) {
   // 1. Opsi A: Mencoba hubungkan ke Router Spesifik (Manual)
   if (preferManual) {
     try {
-      const preferredRouter = "ws://103.253.212.254:9696/ws";
+      const preferredRouter = "wss://node.ryvo.fun/ws/";
       if (preferredRouter) {
         const { face } = await connectToRouter(preferredRouter, {
           H3Transport,
