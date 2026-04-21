@@ -3,7 +3,7 @@ import { consume } from "@ndn/endpoint";
 import { fromUtf8 } from "@ndn/util";
 import { MemoStatsManager } from "../ndn/MemoStatsManager";
 import { LatencyMonitor } from "../ndn/LatencyMonitor";
-import { StabilityMonitor } from "../ndn/StabilityMonitor";
+// import { StabilityMonitor } from "../ndn/StabilityMonitor";
 export default class NdnAiAbrManager {
   constructor(player, NdnPlugin) {
     this.player_ = player;
@@ -19,7 +19,7 @@ export default class NdnAiAbrManager {
     this.pendingAiStartTime = null;
     this.MemoStatsManager_ = new MemoStatsManager();
     this.LatencyMonitor_ = new LatencyMonitor();
-    this.StabilityMonitor_ = new StabilityMonitor();
+    // this.StabilityMonitor_ = new StabilityMonitor();
     this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
@@ -45,16 +45,16 @@ export default class NdnAiAbrManager {
         }
       });
     this.bandwidthEstimator_ = new BandwidthEstimator();
-    document.getElementById("simEvent").addEventListener("click", () => {
-      simEvent(this.StabilityMonitor_, "Fast→Slow", 0);
-      // console.log("tset");
-    });
-    document.getElementById("simEvent2").addEventListener("click", () => {
-      simEvent(this.StabilityMonitor_, "Slow→Fast", 3);
-    });
-    document.getElementById("simEvent3").addEventListener("click", () => {
-      simCheck(this.StabilityMonitor_);
-    });
+    // document.getElementById("simEvent").addEventListener("click", () => {
+    //   simEvent(this.StabilityMonitor_, "Fast→Slow", 0);
+    //   // console.log("tset");
+    // });
+    // document.getElementById("simEvent2").addEventListener("click", () => {
+    //   simEvent(this.StabilityMonitor_, "Slow→Fast", 3);
+    // });
+    // document.getElementById("simEvent3").addEventListener("click", () => {
+    //   simCheck(this.StabilityMonitor_);
+    // });
   }
 
   init(switchCallback) {

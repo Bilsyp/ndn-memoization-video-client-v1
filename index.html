@@ -95,6 +95,10 @@
     AKHIR KONTAINER UTAMA AKSI VIDEO (ID: main-action-container-9922) 
 -->
     </div>
+
+    <div>
+      test
+    </div>
     <!-- video container  -->
     <div id="container-2-layer" class="grid grid-cols-2">
       <!-- log container -->
@@ -239,6 +243,7 @@
         </div>
       </div>
     </div>
+    
     <div id="container-3-layer" class="grid grid-cols-2">
       <div class="py-3 max-w-[520px]">
         <!-- Header -->
@@ -254,12 +259,7 @@
             >
               00:00
             </span>
-            <button
-              onclick="resetQoE()"
-              class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-            >
-              reset
-            </button>
+      
           </div>
         </div>
 
@@ -347,160 +347,9 @@
           </span>
         </div>
 
-        <!-- Actions -->
-        <div class="mt-2 flex gap-1.5 flex-wrap">
-          <button
-            onclick="simSwitch()"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            + switch
-          </button>
-          <button
-            onclick="simStall()"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            + stall 2s
-          </button>
-          <button
-            onclick="simPlay()"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            play sequence
-          </button>
-        </div>
+       
       </div>
-      <div class="py-3 max-w-[520px]">
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-3">
-          <span class="text-[13px] font-medium text-gray-900">
-            Stability Monitor
-          </span>
-
-          <div class="flex items-center gap-2">
-            <span
-              id="status-pill"
-              class="text-[10px] px-2 py-[2px] rounded-full font-medium bg-gray-100 text-gray-400"
-            >
-              idle
-            </span>
-            <button
-              onclick="resetStability()"
-              class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-            >
-              reset
-            </button>
-          </div>
-        </div>
-
-        <!-- Stats -->
-        <div class="grid grid-cols-3 gap-2 mb-3">
-          <!-- Avg -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">
-              avg convergence
-            </div>
-            <div id="v-avg" class="text-[20px] font-medium text-[#1D9E75]">
-              —
-            </div>
-            <div class="text-[10px] text-gray-400 mt-[2px]">
-              seconds to adapt
-            </div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
-              <div
-                id="bar-avg"
-                class="h-1 rounded bg-[#1D9E75] transition-all duration-500"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-
-          <!-- Last -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">
-              last convergence
-            </div>
-            <div id="v-last" class="text-[20px] font-medium text-[#185FA5]">
-              —
-            </div>
-            <div id="sub-last" class="text-[10px] text-gray-400 mt-[2px]">
-              no data yet
-            </div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
-              <div
-                id="bar-last"
-                class="h-1 rounded bg-[#378ADD] transition-all duration-500"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-
-          <!-- Count -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">events tracked</div>
-            <div id="v-count" class="text-[20px] font-medium text-[#7F77DD]">
-              0
-            </div>
-            <div id="sub-count" class="text-[10px] text-gray-400 mt-[2px]">
-              converged / total
-            </div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
-              <div
-                id="bar-count"
-                class="h-1 rounded bg-[#7F77DD] transition-all duration-500"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Timeline -->
-        <div class="mb-3">
-          <div class="text-[11px] text-gray-400 mb-1 tracking-wide uppercase">
-            convergence history
-          </div>
-
-          <div id="timeline" class="flex flex-col gap-1">
-            <span class="text-[11px] text-gray-400 font-mono">
-              — no events yet —
-            </span>
-          </div>
-        </div>
-
-        <!-- Log -->
-        <div
-          id="log-boxs4"
-          class="bg-gray-100 border border-gray-300 rounded-md h-[140px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px] font-mono"
-        >
-          <span class="text-gray-400 text-[11px]">
-            — waiting for stability events —
-          </span>
-        </div>
-
-        <!-- Actions -->
-        <div class="mt-2 flex gap-1.5 flex-wrap">
-          <button
-            id="simEvent"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            event: fast→slow
-          </button>
-          <button
-            id="simEvent2"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            event: slow→fast
-          </button>
-          <button
-            id="simEvent3"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            check adaptation
-          </button>
-        </div>
-      </div>
+   
     </div>
     <!-- Latency Monitoring -->
 
