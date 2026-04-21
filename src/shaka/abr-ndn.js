@@ -25,7 +25,7 @@ export default class NdnAiAbrManager {
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
     this.bridgeSocket.onmessage = (message) => {
       const data = JSON.parse(message.data);
-      this.StabilityMonitor_.checkAdaptation(data.action);
+      // this.StabilityMonitor_.checkAdaptation(data.action);
       this.onAiMessage(data);
     };
 
@@ -243,7 +243,7 @@ export default class NdnAiAbrManager {
       const contentText = fromUtf8(data.content);
       const bitrateIndex = parseInt(contentText);
       if (!isNaN(bitrateIndex)) {
-        this.StabilityMonitor_.checkAdaptation(bitrateIndex);
+        // this.StabilityMonitor_.checkAdaptation(bitrateIndex);
         return bitrateIndex;
       }
 
