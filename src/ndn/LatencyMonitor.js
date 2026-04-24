@@ -1,37 +1,42 @@
 import Papa from "papaparse";
 export class LatencyMonitor {
   constructor() {
-    this.ndnTimes = [];
-    this.aiTimes = [];
+    // this.ndnTimes = [];
+    // this.aiTimes = [];
     this.history = [];
+    this.latencyMap = {
+      NDN: [],
+      AI: [],
+      THROUGHPUT: [],
+    };
     document.querySelector("#btnDownload2").addEventListener("click", () => {
       this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
     });
   }
 
   record(type, duration) {
-    if (type === "NDN") {
-      this.ndnTimes.push(duration);
-    } else {
-      this.aiTimes.push(duration);
+    if (!this.latencyMap[type]) {
+      this.latencyMap[type] = [];
     }
 
+    this.latencyMap[type].push(duration);
+    // console.log(this.latencyMap[type]);
     const entry = {
-      time: new Date().toLocaleTimeString(),
       type,
-      duration,
+      duration: Math.round(duration),
+      time: new Date().toLocaleTimeString(),
     };
     this.history.push(entry);
 
-    this.logAverages();
     this.updateUI(entry); // 🔥 inject ke UI
   }
 
   getAverage(type) {
-    const times = type === "NDN" ? this.ndnTimes : this.aiTimes;
+    const times = this.latencyMap[type] || [];
     if (times.length === 0) return 0;
+
     const sum = times.reduce((a, b) => a + b, 0);
-    return (sum / times.length).toFixed(2);
+    return Number((sum / times.length).toFixed(2));
   }
 
   calculateSavings() {
@@ -43,79 +48,80 @@ export class LatencyMonitor {
     return saved.toFixed(2);
   }
 
-  logAverages() {
-    // console.log(
-    //   `⏱️ Avg NDN: ${this.getAverage("NDN")}ms | Avg AI: ${this.getAverage("AI")}ms`,
-    // );
-    // console.log(`🚀 NDN faster: ${this.calculateSavings()}%`);
-  }
-
-  reset() {
-    this.ndnTimes = [];
-    this.aiTimes = [];
-    this.updateUI(); // reset UI
-  }
-
   // 🔥 CORE UI SYNC
   updateUI(entry = null) {
     const avgNDN = this.getAverage("NDN");
     const avgAI = this.getAverage("AI");
     const saving = this.calculateSavings();
 
+    // ambil data array
+    const ndnTimes = this.latencyMap["NDN"] || [];
+    const aiTimes = this.latencyMap["AI"] || [];
+
     // update value
     document.getElementById("v-ndn").textContent =
-      avgNDN == 0 ? "—" : avgNDN + "ms";
+      avgNDN === 0 ? "—" : avgNDN + "ms";
+
     document.getElementById("v-ai").textContent =
-      avgAI == 0 ? "—" : avgAI + "ms";
+      avgAI === 0 ? "—" : avgAI + "ms";
+
     document.getElementById("v-save").textContent =
-      saving == 0 ? "—" : saving + "%";
+      saving === 0 ? "—" : saving + "%";
 
     // update count
-    document.getElementById("c-ndn").textContent =
-      `${this.ndnTimes.length} samples`;
-    document.getElementById("c-ai").textContent =
-      `${this.aiTimes.length} samples`;
+    document.getElementById("c-ndn").textContent = `${ndnTimes.length} samples`;
 
-    // normalize bar (biar proporsional)
-    const max = Math.max(...this.ndnTimes, ...this.aiTimes, 1);
+    document.getElementById("c-ai").textContent = `${aiTimes.length} samples`;
 
-    const ndnWidth = (avgNDN / max) * 100;
-    const aiWidth = (avgAI / max) * 100;
+    // normalize bar
+    const max = Math.max(...ndnTimes, ...aiTimes, 1);
+
+    const ndnWidth = avgNDN === 0 ? 0 : (avgNDN / max) * 100;
+    const aiWidth = avgAI === 0 ? 0 : (avgAI / max) * 100;
 
     document.getElementById("bar-ndn").style.width = ndnWidth + "%";
     document.getElementById("bar-ai").style.width = aiWidth + "%";
     document.getElementById("bar-save").style.width = saving + "%";
 
     const logBox = document.getElementById("log-boxs");
-    // reset state
+
+    // state awal
     if (!entry) {
       logBox.innerHTML = `<span class="text-gray-400 text-[11px]">— waiting for latency events —</span>`;
       return;
-    } else {
-      // create log row
-      const el = document.createElement("div");
-      el.className = "flex gap-2 items-baseline text-[12px]";
-
-      el.innerHTML = `
-      <span class="text-gray-400 min-w-[62px]">${entry.time}</span>
-      <span class="text-[10px] px-[7px] py-[1px] rounded font-medium ${
-        entry.type === "NDN"
-          ? "bg-[#E1F5EE] text-[#085041]"
-          : "bg-[#EEEDFE] text-[#3C3489]"
-      }">
-        ${entry.type}
-      </span>
-      <span class="text-gray-600">${entry.duration} ms</span>
-    `;
-
-      logBox.appendChild(el);
-      logBox.scrollTop = logBox.scrollHeight;
     }
 
-    // hapus placeholder pertama
-    if (this.ndnTimes.length + this.aiTimes.length === 1) {
+    // 🔥 color map (biar gak if-else terus)
+    const colorMap = {
+      NDN: "bg-[#E1F5EE] text-[#085041]",
+      AI: "bg-[#EEEDFE] text-[#3C3489]",
+      THROUGHPUT: "bg-[#FFF4E5] text-[#7A4F01]",
+    };
+
+    // 🔥 hapus placeholder kalau ini event pertama
+    if (
+      logBox.children.length === 1 &&
+      logBox.textContent.includes("waiting")
+    ) {
       logBox.innerHTML = "";
     }
+
+    // create log row
+    const el = document.createElement("div");
+    el.className = "flex gap-2 items-baseline text-[12px]";
+
+    el.innerHTML = `
+  <span class="text-gray-400 min-w-[62px]">${entry.time}</span>
+  <span class="text-[10px] px-[7px] py-[1px] rounded font-medium ${
+    colorMap[entry.type] || "bg-gray-200 text-gray-800"
+  }">
+    ${entry.type}
+  </span>
+  <span class="text-gray-600">${entry.duration} ms</span>
+`;
+
+    logBox.appendChild(el);
+    logBox.scrollTop = logBox.scrollHeight;
   }
   downloadHistoryAsCSV(filename = "latency-keputusan.csv") {
     if (!this.history || this.history.length === 0) {

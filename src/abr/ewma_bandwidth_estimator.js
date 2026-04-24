@@ -8,7 +8,6 @@ import { Ewma } from "./ewma";
 
 // goog.require('shaka.abr.Ewma');
 
-
 /**
  * @summary
  * This class tracks bandwidth samples and estimates available bandwidth.
@@ -38,7 +37,6 @@ export const EwmaBandwidthEstimator = class {
      */
     this.bytesSampled_ = 0;
 
-
     /**
      * Minimum number of bytes sampled before we trust the estimate.  If we have
      * not sampled much data, our estimate may not be accurate enough to trust.
@@ -47,7 +45,7 @@ export const EwmaBandwidthEstimator = class {
      *
      * @private {number}
      */
-    this.minTotalBytes_ = 128e3;  // 128kB
+    this.minTotalBytes_ = 128e3; // 128kB
 
     /**
      * Minimum number of bytes, under which samples are discarded.  Our models
@@ -59,9 +57,8 @@ export const EwmaBandwidthEstimator = class {
      *
      * @private {number}
      */
-    this.minBytes_ = 16e3;  // 16kB
+    this.minBytes_ = 16e3; // 16kB
   }
-
 
   /**
    * Called by the Player to provide an updated configuration any time it
@@ -77,7 +74,6 @@ export const EwmaBandwidthEstimator = class {
     this.slow_.updateAlpha(config.slowHalfLife);
   }
 
-
   /**
    * Takes a bandwidth sample.
    *
@@ -86,20 +82,18 @@ export const EwmaBandwidthEstimator = class {
    * @param {number} numBytes The total number of bytes transferred in that
    *   request.
    */
-  sample(
-      durationMs, numBytes) {
+  sample(durationMs, numBytes) {
     if (numBytes < this.minBytes_) {
       return;
     }
 
-    const bandwidth = 8000 * numBytes / durationMs;
+    const bandwidth = (8000 * numBytes) / durationMs;
     const weight = durationMs / 1000;
 
     this.bytesSampled_ += numBytes;
     this.fast_.sample(weight, bandwidth);
     this.slow_.sample(weight, bandwidth);
   }
-
 
   /**
    * Gets the current bandwidth estimate.
@@ -116,7 +110,6 @@ export const EwmaBandwidthEstimator = class {
     // of adapting down quickly, but up more slowly.
     return Math.min(this.fast_.getEstimate(), this.slow_.getEstimate());
   }
-
 
   /**
    * @return {boolean} True if there is enough data to produce a meaningful

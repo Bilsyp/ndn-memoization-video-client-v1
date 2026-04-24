@@ -35,17 +35,6 @@
       >
         <!-- Area Grup Tombol Aksi (Kanan) -->
         <div id="action-buttons-group-808" class="flex items-center gap-2">
-          <!-- Opsi: Play -->
-          <button
-            id="btn-play-direct-1010"
-            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
-          >
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M8 5v14l11-7z"></path>
-            </svg>
-            <span>Play</span>
-          </button>
-
           <!-- Opsi: Type Protocol Scream -->
           <button
             id="btn-protocol-scream-2020"
@@ -66,6 +55,14 @@
             </svg>
             <span>NDN</span>
           </button>
+          <div class="relative inline-block">
+            <!-- Select Button -->
+            <select name="" id="selectAbr">
+              <option value="NDN_RL">NDN_RL</option>
+              <option value="THROUGHPUT">THROUGHPUT</option>
+            </select>
+          </div>
+
           <!-- Opsi: Connection Info (BARU) -->
           <button
             id="btn-connection-info-4040"
@@ -96,9 +93,6 @@
 -->
     </div>
 
-    <div>
-      test
-    </div>
     <!-- video container  -->
     <div id="container-2-layer" class="grid grid-cols-2">
       <!-- log container -->
@@ -243,7 +237,7 @@
         </div>
       </div>
     </div>
-    
+
     <div id="container-3-layer" class="grid grid-cols-2">
       <div class="py-3 max-w-[520px]">
         <!-- Header -->
@@ -259,7 +253,6 @@
             >
               00:00
             </span>
-      
           </div>
         </div>
 
@@ -346,12 +339,8 @@
             — waiting for QoE events —
           </span>
         </div>
-
-       
       </div>
-   
     </div>
-    <!-- Latency Monitoring -->
 
     <script type="module" src="/src/main.js"></script>
   </body>

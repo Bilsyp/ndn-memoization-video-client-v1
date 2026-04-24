@@ -8,7 +8,6 @@
 
 // goog.require('goog.asserts');
 
-
 /**
  * @summary
  * This class computes an exponentially-weighted moving average.
@@ -20,8 +19,6 @@ export const Ewma = class {
    *   new estimate.
    */
   constructor(halfLife) {
-    goog.asserts.assert(halfLife > 0, 'expected halfLife to be positive');
-
     /** @private {number} */
     this.logHalf_ = Math.log(0.5);
 
@@ -38,7 +35,6 @@ export const Ewma = class {
     this.totalWeight_ = 0;
   }
 
-
   /**
    * Update the alpha with a new halfLife value.
    *
@@ -47,10 +43,8 @@ export const Ewma = class {
    *   new estimate.
    */
   updateAlpha(halfLife) {
-    goog.asserts.assert(halfLife > 0, 'expected halfLife to be positive');
     this.alpha_ = Math.exp(this.logHalf_ / halfLife);
   }
-
 
   /**
    * Takes a sample.
@@ -67,7 +61,6 @@ export const Ewma = class {
       this.totalWeight_ += weight;
     }
   }
-
 
   /**
    * @return {number}
