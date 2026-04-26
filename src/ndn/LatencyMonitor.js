@@ -9,6 +9,27 @@ export class LatencyMonitor {
       AI: [],
       THROUGHPUT: [],
     };
+    this.avgNDN = null;
+    this.avgAI = null;
+    this.saving = null;
+    this.ndnTimes = null;
+    this.aiTimes = null;
+    const selectElem = document.getElementById("selectAbr");
+
+    if (selectElem) {
+      selectElem.addEventListener("change", (e) => {
+        const selectedValue = e.target.value;
+
+        // Jika pindah ke mode yang bukan NDN, reset data latency
+        // agar data lama tidak mengganggu perhitungan mode baru
+        if (selectedValue !== "NDN_RL") {
+          console.log(
+            "LatencyMonitor: Non-NDN mode detected, resetting data...",
+          );
+          this.reset();
+        }
+      });
+    }
     document.querySelector("#btnDownload2").addEventListener("click", () => {
       this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
     });
@@ -50,38 +71,40 @@ export class LatencyMonitor {
 
   // 🔥 CORE UI SYNC
   updateUI(entry = null) {
-    const avgNDN = this.getAverage("NDN");
-    const avgAI = this.getAverage("AI");
-    const saving = this.calculateSavings();
+    this.avgNDN = this.getAverage("NDN");
+    this.avgAI = this.getAverage("AI");
+    this.saving = this.calculateSavings();
 
     // ambil data array
-    const ndnTimes = this.latencyMap["NDN"] || [];
-    const aiTimes = this.latencyMap["AI"] || [];
+    this.ndnTimes = this.latencyMap["NDN"] || [];
+    this.aiTimes = this.latencyMap["AI"] || [];
 
     // update value
     document.getElementById("v-ndn").textContent =
-      avgNDN === 0 ? "—" : avgNDN + "ms";
+      this.avgNDN === 0 ? "—" : this.avgNDN + "ms";
 
     document.getElementById("v-ai").textContent =
-      avgAI === 0 ? "—" : avgAI + "ms";
+      this.avgAI === 0 ? "—" : this.avgAI + "ms";
 
     document.getElementById("v-save").textContent =
-      saving === 0 ? "—" : saving + "%";
+      this.saving === 0 ? "—" : this.saving + "%";
 
     // update count
-    document.getElementById("c-ndn").textContent = `${ndnTimes.length} samples`;
+    document.getElementById("c-ndn").textContent =
+      `${this.ndnTimes.length} samples`;
 
-    document.getElementById("c-ai").textContent = `${aiTimes.length} samples`;
+    document.getElementById("c-ai").textContent =
+      `${this.aiTimes.length} samples`;
 
     // normalize bar
-    const max = Math.max(...ndnTimes, ...aiTimes, 1);
+    const max = Math.max(...this.ndnTimes, ...this.aiTimes, 1);
 
-    const ndnWidth = avgNDN === 0 ? 0 : (avgNDN / max) * 100;
-    const aiWidth = avgAI === 0 ? 0 : (avgAI / max) * 100;
+    const ndnWidth = this.avgNDN === 0 ? 0 : (this.avgNDN / max) * 100;
+    const aiWidth = this.avgAI === 0 ? 0 : (this.avgAI / max) * 100;
 
-    document.getElementById("bar-ndn").style.width = ndnWidth + "%";
-    document.getElementById("bar-ai").style.width = aiWidth + "%";
-    document.getElementById("bar-save").style.width = saving + "%";
+    document.getElementById("bar-ndn").style.width = this.ndnWidth + "%";
+    document.getElementById("bar-ai").style.width = this.aiWidth + "%";
+    document.getElementById("bar-save").style.width = this.saving + "%";
 
     const logBox = document.getElementById("log-boxs");
 
@@ -146,6 +169,31 @@ export class LatencyMonitor {
 
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  }
+  reset() {
+    this.history = [];
+    this.latencyMap = {
+      NDN: [],
+      AI: [],
+      THROUGHPUT: [],
+    };
+    this.avgNDN = null;
+    this.avgAI = null;
+    this.aiTimes = null;
+    this.ndnTimes = null;
+    this.saving = null;
+    // Opsional: Bersihkan tampilan log di UI jika ada
+    const logBox = document.getElementById("log-boxs");
+    if (logBox) {
+      logBox.innerHTML =
+        '<div class="text-gray-400 italic text-[11px]">Data reset (Non-NDN mode)</div>';
+    }
+    document.getElementById("v-ndn").textContent = "—";
+    document.getElementById("c-ndn").textContent = `${0} samples`;
+    document.getElementById("v-ai").textContent = "—";
+    document.getElementById("v-save").textContent = "—";
+    document.getElementById("c-ai").textContent = `${0} samples`;
+    console.log("LatencyMonitor: Data has been cleared.");
   }
 }
 

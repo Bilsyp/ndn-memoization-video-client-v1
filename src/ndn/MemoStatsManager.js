@@ -5,6 +5,16 @@ export class MemoStatsManager {
     this.hits = 0;
     this.misses = 0;
     this.history = [];
+    const selectElem = document.getElementById("selectAbr");
+    if (selectElem) {
+      selectElem.addEventListener("change", (e) => {
+        // Reset jika pindah ke mode selain NDN_RL
+        // (asumsi Memoization hanya berjalan di mode NDN)
+        if (e.target.value !== "NDN_RL") {
+          this.reset();
+        }
+      });
+    }
     document.querySelector("#btnDownload").addEventListener("click", () => {
       this.downloadHistoryAsCSV("history.csv"); // pakai arrow function agar `this` tetap bound ke class
     });
@@ -45,10 +55,8 @@ export class MemoStatsManager {
     this.hits = 0;
     this.misses = 0;
     this.history = [];
-
-    console.log("♻️ [Stats] Statistics Reset.");
-
-    this.updateUI(); // reset UI juga
+    console.log("MemoStatsManager: Statistics Reset.");
+    this.updateUI();
   }
 
   // 🔥 CORE: sync ke HTML

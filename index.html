@@ -57,9 +57,13 @@
           </button>
           <div class="relative inline-block">
             <!-- Select Button -->
-            <select name="" id="selectAbr">
-              <option value="NDN_RL">NDN_RL</option>
-              <option value="THROUGHPUT">THROUGHPUT</option>
+            <select id="selectAbr">
+              <option value="" disabled selected>
+                -- Pilih Mode Streaming --
+              </option>
+              <option value="NDN_RL">NDN_RL (Named Data Networking)</option>
+              <option value="THROUGHPUT">Throughput-Based (HTTP)</option>
+              <option value="BBA">Buffer-Based (HTTP)</option>
             </select>
           </div>
 
@@ -339,6 +343,7 @@
             — waiting for QoE events —
           </span>
         </div>
+        <div class="" id="score-message">score : <span id="score"></span></div>
       </div>
     </div>
 

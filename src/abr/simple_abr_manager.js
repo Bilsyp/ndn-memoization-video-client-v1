@@ -6,7 +6,7 @@ export const SimpleAbrManager = class {
   constructor() {
     /** @private {?shaka.extern.AbrManager.SwitchCallback} */
     this.switch_ = null;
-    this.LatencyMonitor = new LatencyMonitor();
+    // this.LatencyMonitor = new LatencyMonitor();
 
     /** @private {?shaka.extern.AbrManager.DisableStreamCallback} */
     this.disableStreamCallback_ = null;
@@ -493,10 +493,10 @@ export const SimpleAbrManager = class {
         return;
       }
     }
-    const starts = performance.now();
+    // const starts = performance.now();
     const chosenVariant = this.chooseVariant();
-    const ends = performance.now();
-    this.LatencyMonitor.record("THROUGHPUT", ends - starts);
+    // const ends = performance.now();
+    // this.LatencyMonitor.record("THROUGHPUT", ends - starts);
 
     const bandwidthEstimate = this.getBandwidthEstimate();
 
