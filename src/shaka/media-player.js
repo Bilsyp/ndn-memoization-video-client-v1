@@ -32,7 +32,6 @@ export default async function initPlayer(params) {
   const player = controls.getPlayer();
   const video = controls.getVideo();
 
-  const manifestUri = "ndn:/test/playlist.mpd";
   videoElement.addEventListener("playing", () => {
     qoeMonitor.hasStartedPlayback = true;
   });

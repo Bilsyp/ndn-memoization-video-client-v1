@@ -13,6 +13,8 @@ export default async function connect(preferManual = true) {
   if (preferManual) {
     try {
       const preferredRouter = "wss://node.ryvo.fun/ws/";
+      // const preferredRouter = "ws://192.168.1.14:9696/ws/";
+
       if (preferredRouter) {
         const { face } = await connectToRouter(preferredRouter, {
           H3Transport,
