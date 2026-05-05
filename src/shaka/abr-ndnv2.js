@@ -56,6 +56,7 @@ const MAX_RTT_MS = 500.0;
 
 /** Interval hysteresis minimum antar perpindahan bitrate (ms). */
 const SWITCH_INTERVAL_MS = 5000;
+const SETTLE_TIME_MS = 10000;
 
 /** Timeout Interest NDN Memo (ms) — pendek agar tidak menghambat streaming. */
 const NDN_MEMO_LIFETIME_MS = 100;
@@ -74,8 +75,8 @@ export default class NdnAiAbrManager {
   constructor(player, NdnPlugin) {
     this.player_ = player;
     this.NdnPlugin_ = NdnPlugin;
-    this._tpHistory = [];       // rolling window throughput
-    this._TP_WINDOW = 3; 
+    this._tpHistory = []; // rolling window throughput
+    this._TP_WINDOW = 3;
     // Shaka internal
     this.switch_ = null;
     this.enabled_ = false;
@@ -242,8 +243,7 @@ export default class NdnAiAbrManager {
    */
   _getSmoothedTp(rawMbps) {
     this._tpHistory.push(rawMbps);
-    if (this._tpHistory.length > this._TP_WINDOW)
-      this._tpHistory.shift();
+    if (this._tpHistory.length > this._TP_WINDOW) this._tpHistory.shift();
     return this._tpHistory.reduce((a, b) => a + b, 0) / this._tpHistory.length;
   }
   async segmentDownloaded(
@@ -257,30 +257,21 @@ export default class NdnAiAbrManager {
     if (!allowSwitch || !this.enabled_) return;
 
     // Inisialisasi state internal (aman dipanggil berulang)
-    this.lastDecisionTime = this.lastDecisionTime ?? 0;
-    this.isWaitingAI = this.isWaitingAI ?? false;
-    this.lastMemoName = this.lastMemoName ?? null;
-    this.lastAction = this.lastAction ?? null;
-    this.aiLockTimer_ = this.aiLockTimer_ ?? null;
-
+    // this.lastDecisionTime = this.lastDecisionTime ?? 0;
+    // this.isWaitingAI = this.isWaitingAI ?? false;
+    // this.lastMemoName = this.lastMemoName ?? null;
+    // this.lastAction = this.lastAction ?? null;
+    // this.aiLockTimer_ = this.aiLockTimer_ ?? null;
 
     // ── Lapis 1: GLOBAL LOCK ────────────────────────────────────────────────
     // Blokir total selama menunggu jawaban AI.
     // Lock ini di-reset di _onAiMessage() ATAU oleh aiLockTimer_ (safety net).
 
     // ── Lapis 2a: COOLDOWN ──────────────────────────────────────────────────
-    const now = performance.now();
-    const elapsed = now - this.lastDecisionTime;
-    if (elapsed < COOLDOWN_MS) {
-      console.log(
-        `[GUARD] Cooldown aktif (${elapsed.toFixed(0)}ms < ${COOLDOWN_MS}ms).`,
-      );
-      return;
-    }
 
     // ─── Kumpulkan state ────────────────────────────────────────────────────
     const { estimatedMbps: rawMbps, volatility } = this._getBandwidthInfo();
-    const estimatedMbps = this._getSmoothedTp(rawMbps);  // ← pakai ini ke memoName
+    const estimatedMbps = this._getSmoothedTp(rawMbps); // ← pakai ini ke memoName
     const { lastExecIndex, lastBrNorm } = this._getTrackInfo();
     const { bufferInSeconds, bufferNorm, safetyNorm } = this._getBufferInfo();
     const ndnInternal = this.NdnPlugin_.getInternals();
@@ -318,7 +309,7 @@ export default class NdnAiAbrManager {
 
     // ── NDN Cache Check ─────────────────────────────────────────────────────
     const ndnStart = performance.now();
-    const cachedAction =  await this._checkNdnMemo(memoName);
+    const cachedAction = await this._checkNdnMemo(memoName);
     const ndnDuration = performance.now() - ndnStart;
 
     if (cachedAction !== null) {
@@ -339,27 +330,12 @@ export default class NdnAiAbrManager {
     // selama menunggu jawaban (yang bisa memakan waktu 100–3000ms).
 
     this.MemoStatsManager_.recordResult(false);
-    this.pendingAiStartTime = performance.now();
     if (this.isWaitingAI) {
       console.log("[GUARD] Menunggu jawaban AI — request diabaikan.");
       return;
     }
     this._updateDecisionState(memoName, null, now);
     this.isWaitingAI = true;
-
-    // Safety net: paksa lepas lock setelah AI_LOCK_TIMEOUT ms
-    // Mencegah lock permanen jika AI Bridge tidak pernah menjawab.
-    if (this.aiLockTimer_) {
-      clearTimeout(this.aiLockTimer_);
-      this.aiLockTimer_ = null;
-    }
-    
-    this.aiLockTimer_ = setTimeout(() => {
-      if (this.isWaitingAI) {
-        console.warn(`[LOCK] AI tidak jawab → lepas lock paksa.`);
-        this.isWaitingAI = false;
-      }
-    }, AI_LOCK_TIMEOUT);
 
     this.requestToken = (this.requestToken || 0) + 1;
     const token = this.requestToken;
@@ -376,7 +352,6 @@ export default class NdnAiAbrManager {
         volatility,
         ndnInternal,
       ),
-      memoName,
       raw: rawState,
       token,
     });
@@ -456,9 +431,7 @@ export default class NdnAiAbrManager {
     const now = Date.now();
 
     const elapsed = now - this.lastTimeChosenMs_;
-    const SETTLE_TIME_MS = 2000;
 
-    if (!force && elapsed < SWITCH_INTERVAL_MS) return;
     if (!force && elapsed < SETTLE_TIME_MS) return;
 
     const chosen = this.chooseVariant();
@@ -478,9 +451,11 @@ export default class NdnAiAbrManager {
     }
 
     this.lastTimeChosenMs_ = now;
-    this.switch_(chosen,    
+    this.switch_(
+      chosen,
       this.config_.clearBufferSwitch,
-      this.config_.safeMarginSwitch, );
+      this.config_.safeMarginSwitch,
+    );
   }
   chooseVariant() {
     return this.nextBestVariant_ || this.variants_[0];
@@ -560,7 +535,6 @@ export default class NdnAiAbrManager {
     const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
 
     return {
-      lastExecIndex,
       lastBrNorm: lastExecIndex / (NUM_ACTIONS - 1), // dibagi 3.0
     };
   }
@@ -582,16 +556,6 @@ export default class NdnAiAbrManager {
         1.0,
       ),
     };
-  }
-
-  /**
-   * Hitung grup segmen berdasarkan posisi playhead (per 10 detik).
-   * @returns {number}
-   */
-  _getSegmentGroup() {
-    const dateObj = this.player_.getPlayheadTimeAsDate();
-    const totalSeconds = Math.floor(dateObj.getTime() / 1000);
-    return Math.floor(totalSeconds / 10);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -667,26 +631,35 @@ export default class NdnAiAbrManager {
     // Hysteresis: gunakan lastBufferCat untuk mencegah osilasi di batas
     const prev = this._lastBufferCat;
     let bufferCat;
-  
-    if (!prev || prev === 'panic') {
-      bufferCat = rawState.buffer < 6   ? 'panic'
-                 : rawState.buffer < 11 ? 'safe' : 'full';
-    } else if (prev === 'safe') {
+
+    if (!prev || prev === "panic") {
+      bufferCat =
+        rawState.buffer < 6 ? "panic" : rawState.buffer < 11 ? "safe" : "full";
+    } else if (prev === "safe") {
       // Perlu turun ke 4.5 untuk jadi panic, naik ke 11.5 untuk jadi full
-      bufferCat = rawState.buffer < 4.5  ? 'panic'
-                 : rawState.buffer < 11.5 ? 'safe' : 'full';
-    } else { // full
-      bufferCat = rawState.buffer < 4.5 ? 'panic'
-                 : rawState.buffer < 9  ? 'safe' : 'full';
+      bufferCat =
+        rawState.buffer < 4.5
+          ? "panic"
+          : rawState.buffer < 11.5
+            ? "safe"
+            : "full";
+    } else {
+      // full
+      bufferCat =
+        rawState.buffer < 4.5 ? "panic" : rawState.buffer < 9 ? "safe" : "full";
     }
-  
+
     this._lastBufferCat = bufferCat;
-  
-    const speedCat = rawState.throughput < 1.5 ? 'slow'
-                   : rawState.throughput < 3.5  ? 'mid' : 'fast';
-    const cwndCat  = rawState.cwnd < 10 ? 'congested'
-                   : rawState.cwnd < 30  ? 'stable' : 'wide';
-  
+
+    const speedCat =
+      rawState.throughput < 1.5
+        ? "slow"
+        : rawState.throughput < 3.5
+          ? "mid"
+          : "fast";
+    const cwndCat =
+      rawState.cwnd < 10 ? "congested" : rawState.cwnd < 30 ? "stable" : "wide";
+
     return `/ndn/memo/${bufferCat}/${speedCat}/${cwndCat}`;
   }
 
