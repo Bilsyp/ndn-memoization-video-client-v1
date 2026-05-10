@@ -15,7 +15,7 @@ export class MemoStatsManager {
         }
       });
     }
-    document.querySelector("#btnDownload").addEventListener("click", () => {
+    document.querySelector("#memo_download").addEventListener("click", () => {
       this.downloadHistoryAsCSV("history.csv"); // pakai arrow function agar `this` tetap bound ke class
     });
   }
@@ -120,7 +120,8 @@ export class MemoStatsManager {
 
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", filename);
+    link.setAttribute("download", `Memo_Report_${new Date().getTime()}.csv`);
+
     document.body.appendChild(link);
     link.click();
 

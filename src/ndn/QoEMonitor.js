@@ -1,16 +1,55 @@
+import Papa from "papaparse";
+
 export class QoEMonitor {
   constructor() {
     this.startPlayTime = performance.now();
     this.lastSwitchTime = performance.now();
-
+    this.records = []; // Array untuk menampung history data
     this.totalStallTime = 0;
     this.stallStartTime = null;
     this.hasStartedPlayback = false;
     this.switchCount = 0;
     this.bitrateHistory = [];
     this.currentBitrate = 0;
+    document.querySelector("#qoe_download").addEventListener("click", () => {
+      this.exportToCSV("historyQOE.csv"); // pakai arrow function agar `this` tetap bound ke class
+    });
   }
 
+  captureRecord(eventType, eventValue) {
+    const stats = this.getStats();
+    const qoeScore = this.calculateQoE(stats);
+
+    this.records.push({
+      timestamp: new Date().toISOString(),
+      uptime: stats.totalTime.toFixed(2),
+      event: eventType || "PERIODIC_CHECK",
+      value: eventValue || "-",
+      qoe_score: qoeScore,
+      avg_bitrate_mbps: (stats.avgBitrate / 1e6).toFixed(2),
+      rebuff_ratio_percent: stats.rebuffRatio.toFixed(2),
+      switch_count: this.switchCount,
+      total_stall_sec: stats.effectiveStallTime.toFixed(2),
+    });
+  }
+  exportToCSV() {
+    if (this.records.length === 0) {
+      alert("Belum ada data untuk diekspor!");
+      return;
+    }
+
+    const csv = Papa.unparse(this.records);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `QoE_Report_${new Date().getTime()}.csv`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
   // --- STATS LOGIC (DIPERBARUI) ---
   getStats() {
     const now = performance.now();
@@ -80,7 +119,9 @@ export class QoEMonitor {
       else if (qoeScore > 0) scoreEl.className = "text-yellow-600";
       else scoreEl.className = "text-red-600";
     }
-
+    if (event) {
+      this.captureRecord(event.type, event.value);
+    }
     // Update Label Values
     document.getElementById("v-br").textContent = avgBitrate
       ? (avgBitrate / 1e6).toFixed(2) + " Mbps"

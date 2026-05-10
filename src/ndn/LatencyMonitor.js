@@ -30,9 +30,11 @@ export class LatencyMonitor {
         }
       });
     }
-    document.querySelector("#btnDownload2").addEventListener("click", () => {
-      this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
-    });
+    document
+      .querySelector("#latency_download")
+      .addEventListener("click", () => {
+        this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
+      });
   }
 
   record(type, duration) {
@@ -163,7 +165,8 @@ export class LatencyMonitor {
 
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", filename);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `Latency_Report_${new Date().getTime()}.csv`);
     document.body.appendChild(link);
     link.click();
 
