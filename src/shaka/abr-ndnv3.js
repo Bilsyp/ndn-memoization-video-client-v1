@@ -347,8 +347,8 @@ export default class NdnAiAbrManagerv3 {
       });
   }
   _initBridgeSocket() {
-    // this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
-    this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws/");
+    this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
+    // this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws/");
 
     this.bridgeSocket.onopen = () =>
       console.log("[ABR-NDN] ✅ Terhubung ke AI Bridge");
