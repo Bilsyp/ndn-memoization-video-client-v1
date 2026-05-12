@@ -25,6 +25,9 @@ export default async function initPlayer(params) {
     videoContainerElement,
     videoElement,
   );
+
+  videoContainerElement.style.pointerEvents = "none";
+  videoContainerElement.style.filter = "grayscale(50%)"; // Indikator visual sedang loading
   await localPlayer.attach(videoElement);
   registerNetworkPluginNDN();
 
@@ -42,6 +45,38 @@ export default async function initPlayer(params) {
       bufferBehind: 30,
     },
   });
+  // --- LOGIKA INITIAL BUFFERING ---
+
+  const BUFFER_TARGET = 30; // Target awal dalam detik (bisa kamu sesuaikan)
+
+  const checkBufferInterval = setInterval(() => {
+    const bufferedInfo = player.getBufferedInfo();
+
+    // Pastikan ada data buffer yang terdeteksi
+    if (bufferedInfo && bufferedInfo.total.length > 0) {
+      // Mengambil titik akhir buffer yang tersedia saat ini
+      const currentBufferedEnd = bufferedInfo.total[0].end;
+
+      console.log(
+        `Menunggu buffer: ${currentBufferedEnd.toFixed(2)}s / ${BUFFER_TARGET}s`,
+      );
+
+      if (currentBufferedEnd >= BUFFER_TARGET) {
+        console.log("Target tercapai! Membuka kontrol dan memutar video.");
+
+        // 2. Aktifkan kembali UI
+        videoContainerElement.style.pointerEvents = "auto";
+        videoContainerElement.style.filter = "none";
+
+        // 3. Putar video secara otomatis
+        videoElement.play();
+
+        // 4. MATIKAN INTERVAL (Cleanup)
+        // Ini memastikan pengecekan tidak berjalan lagi selama sesi ini
+        clearInterval(checkBufferInterval);
+      }
+    }
+  }, 500); // Mengecek setiap 0.5 detik
   player.addEventListener("adaptation", (event) => {
     if (event.newTrack && event.newTrack.bandwidth) {
       qoeMonitor.recordSwitch(event.newTrack.bandwidth);
