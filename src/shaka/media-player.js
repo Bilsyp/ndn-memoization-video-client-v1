@@ -11,8 +11,9 @@ const playBtn = document.getElementById("btn-play-direct-1010");
 const selectedLabel = document.getElementById("selectAbr");
 const videoMap = {
   NDN_RL: "ndn:/hai/china-university/playlist.mpd",
-  THROUGHPUT: "https://node.ryvo.fun/stream/video/test/playlist.mpd",
-  BBA: "https://node.ryvo.fun/stream/video/test/playlist.mpd",
+  THROUGHPUT:
+    "https://node-1.ryvo.fun/test/video/china-university/playlist.mpd",
+  BBA: "https://node-1.ryvo.fun/test/video/china-university/playlist.mpd",
 };
 const qoeMonitor = new QoEMonitor();
 

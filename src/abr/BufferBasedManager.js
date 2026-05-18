@@ -9,7 +9,7 @@ export class BufferBasedManager {
 
     /** @private {HTMLMediaElement} */
     this.mediaElement_ = null;
-
+    this.currentVariant_ = null;
     /** @private {boolean} */
     this.enabled_ = false;
 
@@ -122,7 +122,6 @@ export class BufferBasedManager {
   suggestStreams_(force = false) {
     if (!this.enabled_ || !this.switch_) return;
 
-    // Cek durasi sejak perpindahan terakhir
     if (!force) {
       const now = Date.now();
       const delta = now - this.lastTimeChosenMs_;
@@ -131,16 +130,17 @@ export class BufferBasedManager {
 
     const chosenVariant = this.chooseVariant();
 
-    // EKSEKUSI PERPINDAHAN NYATA
-    if (chosenVariant) {
-      this.lastTimeChosenMs_ = Date.now();
+    // EKSEKUSI PERPINDAHAN NYATA (Hanya jika variannya BERBEDA dari yang sekarang)
+    if (chosenVariant && chosenVariant !== this.currentVariant_) {
+      this.lastTimeChosenMs = Date.now();
+      this.currentVariant_ = chosenVariant; // Simpan varian baru sebagai varian aktif
       this.switch_(chosenVariant);
+
       console.log(
-        `[BBA] Switching to bitrate: ${chosenVariant.bandwidth} bps | Buffer: ${this.getBufferLevel_().toFixed(2)}s`,
+        `[BBA] REAL SWITCH to bitrate: ${chosenVariant.bandwidth} bps | Buffer: ${this.getBufferLevel_().toFixed(2)}s`,
       );
     }
   }
-
   /** @override */
   segmentDownloaded(deltaTimeMs, numBytes, allowSwitch) {
     if (allowSwitch) {
