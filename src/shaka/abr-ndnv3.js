@@ -161,7 +161,7 @@ export default class NdnAiAbrManagerv3 {
     }
 
     // Hasil Akhir menciptakan 4 x 4 = 16 Kombinasi Nama Unik yang Presisi
-    return `/ndn/abr/${bufferBucket}/${tpBucket}`;
+    return `/ndn/memo/${bufferBucket}/${tpBucket}`;
   }
   _updateBandwidthEstimator() {
     const { bytes, timeMs } = this.lastNdnStats;
@@ -360,10 +360,10 @@ export default class NdnAiAbrManagerv3 {
     // 4. PILAR 3: Audit Berkala (Anti-Stale Cache)
     // Gunakan penghitung segmen (segment counter). Setiap 10 segmen, lakukan audit total ke AI.
     this.segmentCounter = (this.segmentCounter || 0) + 1;
-    if (this.segmentCounter >= 10) {
+    if (this.segmentCounter >= 20) {
       this.segmentCounter = 0; // Reset counter
       console.log(
-        "[ABR] 🔄 Periodic AI Audit! Sudah 10 segmen, paksa tanya AI Agent untuk kalibrasi.",
+        "[ABR] 🔄 Periodic AI Audit! Sudah 20 segmen, paksa tanya AI Agent untuk kalibrasi.",
       );
       return true;
     }
@@ -389,7 +389,7 @@ export default class NdnAiAbrManagerv3 {
     const isUpgrade = nextBw > currentBw;
 
     // 🔥 Buffer guard
-    if (isUpgrade && buffer < 7) {
+    if (isUpgrade && buffer < 10) {
       console.log("[ABR] ⏳ Tahan upgrade, buffer belum cukup:", buffer);
       return;
     }
@@ -476,31 +476,31 @@ export default class NdnAiAbrManagerv3 {
   ) {
     this._updateBandwidthEstimator();
     if (!allowSwitch || !this.enabled_) return;
+
+    // 1. Ekstraksi Sensor Sensor Mentah
     const { estimatedMbps, volatility } = this._getBandwidthInfo();
     const { lastBrNorm } = this._getTrackInfo();
     const { bufferInSeconds, bufferNorm, safetyNorm } = this._getBufferInfo();
     const ndnInternal = this.NdnPlugin_.getInternals();
+
+    // =============================================================================
+    // JARING PENGAMAN MUTLAK: REM DARURAT (PANIC MODE LOCAL)
+    // =============================================================================
+    if (bufferInSeconds <= 5.1) {
+      console.log(
+        "[ABR] 🚨 Panic! Buffer kritis di bawah 5.1s. Paksa turun kelas lokal tanpa AI.",
+      );
+      this._applyAction(0, true); // Langsung potong ke resolusi terendah (Varian 0)
+      return;
+    }
+
+    // 2. Siapkan data untuk ruang nama dan inferensi
     const rawState = this._buildRawState(
       bufferInSeconds,
       estimatedMbps,
       ndnInternal,
     );
     const CacheKey = this._getCacheKey(rawState);
-    const isHandledByNdn = await this._processNdnCache(CacheKey);
-    // JALANKAN GERBANG PEMERIKSAAN FLEKSIBEL
-    const isFlexibleBypass = this._shouldBypassCache(
-      bufferInSeconds,
-      estimatedMbps,
-    );
-
-    if (!isFlexibleBypass) {
-      // Jika jaringan tenang dan normal, gunakan efisiensi Cache NDN (Hemat Trafik)
-      const isHandledByNdn = await this._processNdnCache(CacheKey);
-      if (isHandledByNdn) return;
-    }
-    this.MemoStatsManager_.recordResult(false);
-    this.pendingAiStartTime = performance.now();
-
     const stateData = {
       bufferNorm,
       estimatedMbps,
@@ -509,6 +509,56 @@ export default class NdnAiAbrManagerv3 {
       volatility,
       ndnInternal,
     };
+
+    const now = performance.now();
+    const AI_THROTTLE_MS = 4000; // 🔒 Kunci batas: Maksimal hanya boleh tanya AI 4 detik sekali!
+
+    // =============================================================================
+    // LORONG 1: EVALUASI CACHE NDN
+    // =============================================================================
+    const isHandledByNdn = await this._processNdnCache(CacheKey);
+
+    if (isHandledByNdn) {
+      // Jika CACHE HIT, periksa apakah ada lonjakan internet radikal (Surge Bypass)
+      const currentBwMbps = (this.currentVariant_?.bandwidth || 0) / 1e6;
+      const isSurge = estimatedMbps > currentBwMbps * 2.2;
+      const isThrottleExpired =
+        !this.lastAiRequestTimeMs ||
+        now - this.lastAiRequestTimeMs >= AI_THROTTLE_MS;
+
+      if (isSurge && isThrottleExpired) {
+        console.log(
+          "[ABR] 🚀 Surge detected selama Cache Hit! Dobrak untuk upgrade.",
+        );
+        // Lolos ke bawah untuk mengeksplorasi AI
+      } else {
+        return; // Selesai, gunakan keputusan dari Cache Hit
+      }
+    }
+
+    // =============================================================================
+    // LORONG 2: JALUR AI INFÈRENCE DENGAN RATE LIMITER WAKTU MUTLAK (ANTI-SPAM)
+    // =============================================================================
+    // Jika terjadi Cache Miss atau Surge, cek apakah jendela waktu throttle sudah terbuka?
+    if (
+      this.lastAiRequestTimeMs &&
+      now - this.lastAiRequestTimeMs < AI_THROTTLE_MS
+    ) {
+      // 🚫 Jendela waktu masih terkunci! Tolak spam ke AI Bridge.
+      // Biarkan player bertahan menggunakan keputusan yang ada saat ini demi stabilitas jaringan.
+      return;
+    }
+
+    // Proteksi ganda asinkronus WebSocket lock
+    if (this.isWaitingAI) return;
+    this.isWaitingAI = true;
+
+    // Catat waktu eksekusi terakhir dan tembak ke AI Agent
+    this.lastAiRequestTimeMs = now;
+
+    this.MemoStatsManager_.recordResult(false);
+    this.pendingAiStartTime = performance.now();
+
     this._requestAiInference(CacheKey, stateData);
   }
 }
