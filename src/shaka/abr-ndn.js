@@ -20,7 +20,9 @@ export default class NdnAiAbrManager {
     this.MemoStatsManager_ = new MemoStatsManager();
     this.LatencyMonitor_ = new LatencyMonitor();
     // this.StabilityMonitor_ = new StabilityMonitor();
-    this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
+    // this.bridgeSocket = new WebSocket("wss://bridge.ryvo.fun/ws/");
+    this.bridgeSocket = new WebSocket("ws://192.168.1.15:5151/ws/");
+
     this.bridgeSocket.onopen = () => console.log("✅ Terhubung ke AI Bridge");
     this.bridgeSocket.onerror = (err) => console.error("❌ Error Bridge:", err);
     this.bridgeSocket.onmessage = (message) => {
@@ -280,7 +282,7 @@ export default class NdnAiAbrManager {
     const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
     return {
       lastExecIndex,
-      lastBrNorm: lastExecIndex / 2.0,
+      lastBrNorm: lastExecIndex / 3.0,
     };
   }
   // ─── 3. Build State & Observations ───────────────────────────────────
@@ -308,16 +310,27 @@ export default class NdnAiAbrManager {
       safety_norm,
       volatility,
       Math.min(ndnInternal.ca.cwnd / 100.0, 1.0),
-      Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0),
+      // Math.min(ndnInternal.rtte.sRtt / 500.0, 1.0),
     ];
   }
   _getBufferInfo() {
     const goal = this.player_.getConfiguration().streaming.bufferingGoal;
     const bufferInSeconds = this.player_.getBufferFullness() * goal;
+
+    // KOREKSI 1: Kembalikan fungsi kuadratik Bintang 5
+    const rawBufferNorm = Math.pow(bufferInSeconds / 30.0, 2);
+    const buffer_norm = Math.min(Math.max(rawBufferNorm, 0.0), 1.0);
+
+    // KOREKSI 2: Samakan ambang batas LOW_BUFFER_THRESHOLD ke 15.0
+    const safety_norm = Math.min(
+      Math.max(0, bufferInSeconds - 15.0) / 15.0,
+      1.0,
+    );
+
     return {
       bufferInSeconds,
-      buffer_norm: Math.min(bufferInSeconds / 30.0, 1.0),
-      safety_norm: Math.min(Math.max(0, bufferInSeconds - 5.0) / 15.0, 1.0),
+      buffer_norm,
+      safety_norm,
     };
   }
 }

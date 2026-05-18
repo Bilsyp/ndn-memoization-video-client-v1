@@ -4,6 +4,7 @@ import { fromUtf8 } from "@ndn/util";
 import { MemoStatsManager } from "../ndn/MemoStatsManager";
 import { LatencyMonitor } from "../ndn/LatencyMonitor";
 
+const WS_SOCKET_COONECTION_URL = "wss://bridge.ryvo.fun/ws/";
 /** Jumlah level bitrate (harus sama dengan Discrete(N) di training). */
 const NUM_ACTIONS = 4;
 
@@ -15,7 +16,7 @@ const NUM_ACTIONS = 4;
 const SCALE_TARGET_MBPS = 5.1;
 
 /** Ambang buffer bawah (detik) — sama dengan LOW_BUFFER_THRESHOLD training. */
-const LOW_BUFFER_THRESHOLD = 5.0;
+const LOW_BUFFER_THRESHOLD = 15.0;
 
 /** Buffer maksimum yang digunakan untuk normalisasi (detik). */
 const MAX_BUFFER_SECONDS = 30.0;
@@ -128,11 +129,39 @@ export default class NdnAiAbrManagerv3 {
     this.config_ = config;
   }
 
-  // Nama NDN: kasar, untuk cache hit antar client
+  // =============================================================================
+  // MODIFIKASI RE-DESIGN RUANG NAMA NDN (MULTI-TIER QUANTIZATION)
+  // =============================================================================
   _getCacheKey(rawState) {
-    const b = rawState.buffer < 8 ? "low" : "high"; // 1 threshold saja
-    const s = rawState.throughput < 2.5 ? "slow" : "fast"; // 1 threshold saja
-    return `/ndn/abr/${b}/${s}`;
+    const buffer = rawState.buffer;
+    const tp = rawState.throughput;
+
+    // 1. KLUSTERISASI BUFFER (Berdasarkan Batas Kritis Teoretis Agen)
+    let bufferBucket = "safe";
+    if (buffer <= 5.1) {
+      bufferBucket = "panic";
+    } else if (buffer > 5.1 && buffer <= 15.0) {
+      bufferBucket = "low";
+    } else if (buffer > 15.0 && buffer <= 25.0) {
+      bufferBucket = "safe";
+    } else {
+      bufferBucket = "abundant";
+    }
+
+    // 2. KLUSTERISASI THROUGHPUT (Diselaraskan dengan Spesifikasi 4 Bitrate Track)
+    let tpBucket = "good";
+    if (tp < 1.2) {
+      tpBucket = "critical";
+    } else if (tp >= 1.2 && tp < 2.3) {
+      tpBucket = "fair";
+    } else if (tp >= 2.3 && tp < 3.8) {
+      tpBucket = "good";
+    } else {
+      tpBucket = "excellent";
+    }
+
+    // Hasil Akhir menciptakan 4 x 4 = 16 Kombinasi Nama Unik yang Presisi
+    return `/ndn/abr/${bufferBucket}/${tpBucket}`;
   }
   _updateBandwidthEstimator() {
     const { bytes, timeMs } = this.lastNdnStats;
@@ -166,9 +195,18 @@ export default class NdnAiAbrManagerv3 {
     const goal = this.player_.getConfiguration().streaming.bufferingGoal;
     const bufferInSeconds = this.player_.getBufferFullness() * goal;
 
+    // Hitung rasio dasar linear terlebih dahulu
+    const linearRatio = Math.min(
+      Math.max(bufferInSeconds / MAX_BUFFER_SECONDS, 0.0),
+      1.0,
+    );
+
     return {
       bufferInSeconds,
-      bufferNorm: Math.min(bufferInSeconds / MAX_BUFFER_SECONDS, 1.0),
+      // ⭐ BINTANG 5: Inject fungsi kuadratik pangkat 2 agar sensitivitas gradien tajam!
+      bufferNorm: Math.pow(linearRatio, 2),
+
+      // ⭐ BINTANG 4: Menghitung jarak aman di atas 15 detik secara presisi
       safetyNorm: Math.min(
         Math.max(0, bufferInSeconds - LOW_BUFFER_THRESHOLD) /
           BUFFER_SAFETY_RANGE,
@@ -191,14 +229,14 @@ export default class NdnAiAbrManagerv3 {
     volatility,
     ndnInternal,
   ) {
+    // Memastikan replikasi np.clip(..., 0.0, 1.0) yang kokoh di semua lini
     return [
-      bufferNorm,
-      Math.min(estimatedMbps / SCALE_TARGET_MBPS, 1.0), // ← dibagi 5.10, bukan 10.0
-      lastBrNorm, // ← dibagi 3.0, bukan 2.0
-      safetyNorm,
-      volatility,
-      Math.min(ndnInternal.ca.cwnd / MAX_CWND, 1.0),
-      Math.min(ndnInternal.rtte.sRtt / MAX_RTT_MS, 1.0),
+      bufferNorm, // Indeks 0: norm_buffer
+      Math.min(Math.max(estimatedMbps / SCALE_TARGET_MBPS, 0.0), 1.0), // Indeks 1: norm_tp
+      Math.min(Math.max(lastBrNorm, 0.0), 1.0), // Indeks 2: norm_exec
+      Math.min(Math.max(safetyNorm, 0.0), 1.0), // Indeks 3: norm_safety
+      Math.min(Math.max(volatility, 0.0), 1.0), // Indeks 4: norm_vol
+      Math.min(Math.max(ndnInternal.ca.cwnd / MAX_CWND, 0.0), 1.0), // Indeks 5: norm_cwnd
     ];
   }
   _sendToBridge(payload) {
@@ -295,6 +333,44 @@ export default class NdnAiAbrManagerv3 {
   chooseVariant() {
     return this.nextBestVariant_ || this.variants_[0];
   }
+  // =============================================================================
+  // LOGIKA BYPASS DINAMIS (SMART GATEKEEPER)
+  // =============================================================================
+  _shouldBypassCache(bufferInSeconds, estimatedMbps) {
+    // 1. Ambil data bitrate dari track video yang sedang aktif saat ini
+    const currentBwMbps = (this.currentVariant_?.bandwidth || 0) / 1e6;
+
+    // 2. PILAR 1: Deteksi Lonjakan Bandwidth Radikal
+    // Jika internet tiba-tiba melesat 2.2x lipat dari kebutuhan track saat ini,
+    // paksa bypass cache karena sistem punya peluang emas untuk upgrade kualitas!
+    if (currentBwMbps > 0 && estimatedMbps > currentBwMbps * 2.2) {
+      console.log(
+        `[ABR] 🚀 Surge Detected! Internet (${estimatedMbps.toFixed(2)} Mbps) melesat jauh di atas Track Aktif (${currentBwMbps.toFixed(2)} Mbps). Bypass Cache!`,
+      );
+      return true;
+    }
+
+    // 3. PILAR 2: Batas Kondisi Aman Minimum (Soft Margin)
+    // Jika buffer sudah sangat penuh (misal > 26 detik), kita berikan kelonggaran
+    // bagi AI untuk mencoba optimasi, jangan dikunci oleh cache kaku.
+    if (bufferInSeconds > 26.0) {
+      return true;
+    }
+
+    // 4. PILAR 3: Audit Berkala (Anti-Stale Cache)
+    // Gunakan penghitung segmen (segment counter). Setiap 10 segmen, lakukan audit total ke AI.
+    this.segmentCounter = (this.segmentCounter || 0) + 1;
+    if (this.segmentCounter >= 10) {
+      this.segmentCounter = 0; // Reset counter
+      console.log(
+        "[ABR] 🔄 Periodic AI Audit! Sudah 10 segmen, paksa tanya AI Agent untuk kalibrasi.",
+      );
+      return true;
+    }
+
+    // Jika tidak ada kondisi guncangan di atas, kembalikan FALSE (artinya aman gunakan Cache NDN)
+    return false;
+  }
   _suggestStreams(force = false) {
     const now = Date.now();
 
@@ -313,7 +389,7 @@ export default class NdnAiAbrManagerv3 {
     const isUpgrade = nextBw > currentBw;
 
     // 🔥 Buffer guard
-    if (isUpgrade && buffer < 10) {
+    if (isUpgrade && buffer < 7) {
       console.log("[ABR] ⏳ Tahan upgrade, buffer belum cukup:", buffer);
       return;
     }
@@ -347,8 +423,8 @@ export default class NdnAiAbrManagerv3 {
       });
   }
   _initBridgeSocket() {
-    this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
-    // this.bridgeSocket = new WebSocket("ws://192.168.1.43:5151/ws/");
+    // this.bridgeSocket = new WebSocket("wss://wss-bridge.ryvo.fun/ws/");
+    this.bridgeSocket = new WebSocket(WS_SOCKET_COONECTION_URL);
 
     this.bridgeSocket.onopen = () =>
       console.log("[ABR-NDN] ✅ Terhubung ke AI Bridge");
@@ -411,7 +487,17 @@ export default class NdnAiAbrManagerv3 {
     );
     const CacheKey = this._getCacheKey(rawState);
     const isHandledByNdn = await this._processNdnCache(CacheKey);
-    if (isHandledByNdn) return;
+    // JALANKAN GERBANG PEMERIKSAAN FLEKSIBEL
+    const isFlexibleBypass = this._shouldBypassCache(
+      bufferInSeconds,
+      estimatedMbps,
+    );
+
+    if (!isFlexibleBypass) {
+      // Jika jaringan tenang dan normal, gunakan efisiensi Cache NDN (Hemat Trafik)
+      const isHandledByNdn = await this._processNdnCache(CacheKey);
+      if (isHandledByNdn) return;
+    }
     this.MemoStatsManager_.recordResult(false);
     this.pendingAiStartTime = performance.now();
 
