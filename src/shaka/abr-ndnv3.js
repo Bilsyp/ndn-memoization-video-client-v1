@@ -75,6 +75,27 @@ export default class NdnAiAbrManagerv3 {
     // Koneksi WebSocket ke AI Bridge (server PPO)
     this._initBridgeSocket();
     // Init filter state
+    // =============================================================================
+    // ANTIDOTE UNTUK KLIK ACAK USER (SEEKING RESET BUTTON)
+    // =============================================================================
+    const videoElement = this.player_.getMediaElement();
+    if (videoElement) {
+      videoElement.addEventListener("seeking", () => {
+        console.log(
+          "[ABR] ↩️ User melakukan seeking/klik durasi! Flush semua gembok dan timer AI.",
+        );
+
+        // Hancurkan semua bentuk kuncian secara paksa
+        this.isWaitingAI = false;
+        this.lastAiRequestTimeMs = 0; // Izinkan langsung minta AI tanpa antre 4 detik
+
+        // Bersihkan sisa timer yang sedang berjalan
+        if (this.aiSafetyTimeoutTimer) {
+          clearTimeout(this.aiSafetyTimeoutTimer);
+          this.aiSafetyTimeoutTimer = null;
+        }
+      });
+    }
   }
   init(switchCallback) {
     this.switch_ = switchCallback;
@@ -286,23 +307,18 @@ export default class NdnAiAbrManagerv3 {
 
     return false;
   }
-  _requestAiInference(memoName, stateData, now) {
-    // 1. Guard Check: Jangan mengirim request jika yang lama belum selesai
+  _requestAiInference(memoName, stateData) {
+    // 1. Guard Check: Tolak HANYA jika memang benar-benar ada request lama yang masih mengambang di jaringan WS
     if (this.isWaitingAI) {
       console.log("[GUARD] Menunggu jawaban AI — request diabaikan.");
       return;
     }
 
-    // 2. Lock & State Update: Kunci status segera setelah lolos guard
-    this.isWaitingAI = true;
-    this._updateDecisionState(memoName, null);
-
-    // 3. Token Management: Gunakan token untuk validasi respon asinkron
+    // 2. TOKEN & DATA MANAGEMENT (Dijalankan SEBELUM mengunci gembok)
     this.requestToken = (this.requestToken || 0) + 1;
     const token = this.requestToken;
     this.currentRequestToken = token;
 
-    // 4. Data Preparation: Pastikan observasi sesuai dengan 7 dimensi di Python
     const observations = this._buildObservations(
       stateData.bufferNorm,
       stateData.estimatedMbps,
@@ -312,13 +328,44 @@ export default class NdnAiAbrManagerv3 {
       stateData.ndnInternal,
     );
 
-    // 5. Execution: Kirim data ke Bridge
-    this._sendToBridge({
-      type: "INFERENCE_REQUEST",
-      observations: observations,
-      token: token,
-      memoName,
-    });
+    // 3. LOCK RESMI: Kunci gembok TEPAT sebelum masuk ke blok pengiriman!
+    this.isWaitingAI = true;
+    this._updateDecisionState(memoName, null);
+
+    // 4. TIMEOUT ANTI-DEADLOCK (Jaring Pengaman jika paket WS hilang)
+    if (this.aiSafetyTimeoutTimer) {
+      clearTimeout(this.aiSafetyTimeoutTimer);
+    }
+    this.aiSafetyTimeoutTimer = setTimeout(() => {
+      if (this.isWaitingAI && this.currentRequestToken === token) {
+        console.warn(
+          `[ANTI-DEADLOCK] Token #${token} timeout. Paksa buka gembok.`,
+        );
+        this.isWaitingAI = false;
+      }
+    }, 2500);
+
+    // 5. EXECUTION BLOCK: Menembak data bersih ke Bridge
+    try {
+      this._sendToBridge({
+        type: "INFERENCE_REQUEST",
+        observations: observations,
+        token: token,
+        memoName,
+      });
+      console.log(
+        `[AI] 🚀 Jalur Bersih! Berhasil mengirim request dengan token #${token}`,
+      );
+    } catch (error) {
+      console.error(
+        "[BRIDGE ERROR] Gagal kirim ke AI Bridge, langsung buka gembok:",
+        error,
+      );
+      this.isWaitingAI = false;
+      if (this.aiSafetyTimeoutTimer) {
+        clearTimeout(this.aiSafetyTimeoutTimer);
+      }
+    }
   }
   _updateDecisionState(memoName, action) {
     this.lastMemoName = memoName;
@@ -333,44 +380,7 @@ export default class NdnAiAbrManagerv3 {
   chooseVariant() {
     return this.nextBestVariant_ || this.variants_[0];
   }
-  // =============================================================================
-  // LOGIKA BYPASS DINAMIS (SMART GATEKEEPER)
-  // =============================================================================
-  _shouldBypassCache(bufferInSeconds, estimatedMbps) {
-    // 1. Ambil data bitrate dari track video yang sedang aktif saat ini
-    const currentBwMbps = (this.currentVariant_?.bandwidth || 0) / 1e6;
 
-    // 2. PILAR 1: Deteksi Lonjakan Bandwidth Radikal
-    // Jika internet tiba-tiba melesat 2.2x lipat dari kebutuhan track saat ini,
-    // paksa bypass cache karena sistem punya peluang emas untuk upgrade kualitas!
-    if (currentBwMbps > 0 && estimatedMbps > currentBwMbps * 2.2) {
-      console.log(
-        `[ABR] 🚀 Surge Detected! Internet (${estimatedMbps.toFixed(2)} Mbps) melesat jauh di atas Track Aktif (${currentBwMbps.toFixed(2)} Mbps). Bypass Cache!`,
-      );
-      return true;
-    }
-
-    // 3. PILAR 2: Batas Kondisi Aman Minimum (Soft Margin)
-    // Jika buffer sudah sangat penuh (misal > 26 detik), kita berikan kelonggaran
-    // bagi AI untuk mencoba optimasi, jangan dikunci oleh cache kaku.
-    if (bufferInSeconds > 26.0) {
-      return true;
-    }
-
-    // 4. PILAR 3: Audit Berkala (Anti-Stale Cache)
-    // Gunakan penghitung segmen (segment counter). Setiap 10 segmen, lakukan audit total ke AI.
-    this.segmentCounter = (this.segmentCounter || 0) + 1;
-    if (this.segmentCounter >= 20) {
-      this.segmentCounter = 0; // Reset counter
-      console.log(
-        "[ABR] 🔄 Periodic AI Audit! Sudah 20 segmen, paksa tanya AI Agent untuk kalibrasi.",
-      );
-      return true;
-    }
-
-    // Jika tidak ada kondisi guncangan di atas, kembalikan FALSE (artinya aman gunakan Cache NDN)
-    return false;
-  }
   _suggestStreams(force = false) {
     const now = Date.now();
 
@@ -512,53 +522,65 @@ export default class NdnAiAbrManagerv3 {
 
     const now = performance.now();
     const AI_THROTTLE_MS = 4000; // 🔒 Kunci batas: Maksimal hanya boleh tanya AI 4 detik sekali!
-
     // =============================================================================
     // LORONG 1: EVALUASI CACHE NDN
     // =============================================================================
     const isHandledByNdn = await this._processNdnCache(CacheKey);
 
     if (isHandledByNdn) {
-      // Jika CACHE HIT, periksa apakah ada lonjakan internet radikal (Surge Bypass)
+      console.log("[ABR] Cache NDN menangani keputusan.");
+
+      // Ambil data track aktif dan indeks resolusi saat ini
+      const { lastExecIndex } = this._getTrackInfo(); // Pastikan fungsi ini mengembalikan indeks (0-3)
       const currentBwMbps = (this.currentVariant_?.bandwidth || 0) / 1e6;
-      const isSurge = estimatedMbps > currentBwMbps * 2.2;
+
+      // KUNCI AMAN: Hitung Surge Bypass dengan syarat ketat
+      // 1. currentBwMbps harus > 0 (bukan kondisi startup kosong)
+      // 2. Internet saat ini harus melesat 2.2x lipat dari track sekarang
+      // 3. Resolusi saat ini BELUM mencapai kasta tertinggi (720p / Indeks 3)
+      const isSurge =
+        currentBwMbps > 0 &&
+        estimatedMbps > currentBwMbps * 2.2 &&
+        lastExecIndex < 3;
+
       const isThrottleExpired =
         !this.lastAiRequestTimeMs ||
         now - this.lastAiRequestTimeMs >= AI_THROTTLE_MS;
 
       if (isSurge && isThrottleExpired) {
         console.log(
-          "[ABR] 🚀 Surge detected selama Cache Hit! Dobrak untuk upgrade.",
+          "[ABR] 🚀 Surge detected! Kondisi memenuhi syarat, dobrak cache untuk upgrade ke 720p.",
         );
-        // Lolos ke bawah untuk mengeksplorasi AI
+        // Lolos ke bawah (Lorong 2) untuk meminta kalkulasi ulang dari AI Agent
       } else {
-        return; // Selesai, gunakan keputusan dari Cache Hit
+        // Jika tidak memenuhi syarat lonjakan radikal, kunci keputusan cache dan langsung KELUAR!
+        return;
       }
+    } else {
+      console.log("[ABR] Cache NDN tidak ada hasil, lanjut ke AI.");
     }
 
     // =============================================================================
-    // LORONG 2: JALUR AI INFÈRENCE DENGAN RATE LIMITER WAKTU MUTLAK (ANTI-SPAM)
+    // LORONG 2: JALUR AI INFERENCE DENGAN RATE LIMITER WAKTU MUTLAK (ANTI-SPAM)
     // =============================================================================
-    // Jika terjadi Cache Miss atau Surge, cek apakah jendela waktu throttle sudah terbuka?
+    if (this.isWaitingAI) return;
+
     if (
       this.lastAiRequestTimeMs &&
       now - this.lastAiRequestTimeMs < AI_THROTTLE_MS
     ) {
-      // 🚫 Jendela waktu masih terkunci! Tolak spam ke AI Bridge.
-      // Biarkan player bertahan menggunakan keputusan yang ada saat ini demi stabilitas jaringan.
       return;
     }
 
-    // Proteksi ganda asinkronus WebSocket lock
-    if (this.isWaitingAI) return;
-    this.isWaitingAI = true;
+    // Hanya catat statistika MISS jika sistem benar-benar tidak ditangani oleh NDN sejak awal
+    if (!isHandledByNdn) {
+      this.MemoStatsManager_.recordResult(false);
+    }
 
-    // Catat waktu eksekusi terakhir dan tembak ke AI Agent
     this.lastAiRequestTimeMs = now;
-
-    this.MemoStatsManager_.recordResult(false);
     this.pendingAiStartTime = performance.now();
 
+    // Jalankan inferensi ke Python secara aman
     this._requestAiInference(CacheKey, stateData);
   }
 }
