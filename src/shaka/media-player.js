@@ -163,12 +163,12 @@ selectedLabel.addEventListener("change", async (e) => {
       });
       break;
 
-    case "THROUGHPUT":
+    case "Throughput-Based (HTTP)":
       playerInstance.configure({
         abrFactory: () => new SimpleAbrManager(),
       });
       break;
-    case "BBA":
+    case "Buffer-Based (HTTP)":
       // Contoh jika menggunakan class algoritma buffer buatanmu sendiri
 
       playerInstance.configure({
