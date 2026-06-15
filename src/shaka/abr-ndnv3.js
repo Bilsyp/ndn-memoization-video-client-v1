@@ -4,7 +4,8 @@ import { fromUtf8 } from "@ndn/util";
 import { MemoStatsManager } from "../ndn/MemoStatsManager";
 import { LatencyMonitor } from "../ndn/LatencyMonitor";
 
-const WS_SOCKET_COONECTION_URL = "wss://bridge.ryvo.fun/ws/";
+// const WS_SOCKET_COONECTION_URL = "wss://bridge.ryvo.fun/ws/";
+const WS_SOCKET_COONECTION_URL = "ws://192.168.1.13:5151/ws";
 /** Jumlah level bitrate (harus sama dengan Discrete(N) di training). */
 const NUM_ACTIONS = 4;
 
@@ -206,10 +207,12 @@ export default class NdnAiAbrManagerv3 {
       (a, b) => a.bandwidth - b.bandwidth,
     );
     const activeIndex = tracks.findIndex((t) => t.active);
+    console.log(tracks);
     const lastExecIndex = activeIndex !== -1 ? activeIndex : 0;
 
     return {
       lastBrNorm: lastExecIndex / (NUM_ACTIONS - 1), // dibagi 3.0
+      lastExecIndex,
     };
   }
   _getBufferInfo() {
@@ -538,49 +541,49 @@ export default class NdnAiAbrManagerv3 {
       // 1. currentBwMbps harus > 0 (bukan kondisi startup kosong)
       // 2. Internet saat ini harus melesat 2.2x lipat dari track sekarang
       // 3. Resolusi saat ini BELUM mencapai kasta tertinggi (720p / Indeks 3)
-      const isSurge =
-        currentBwMbps > 0 &&
-        estimatedMbps > currentBwMbps * 2.2 &&
-        lastExecIndex < 3;
+      // const isSurge =  currentBwMbps > 0 &&
+      //   estimatedMbps > currentBwMbps * 2.2 &&
+      //   lastExecIndex < 3;
 
-      const isThrottleExpired =
-        !this.lastAiRequestTimeMs ||
-        now - this.lastAiRequestTimeMs >= AI_THROTTLE_MS;
+      // const isThrottleExpired =
+      //     !this.lastAiRequestTimeMs ||
+      //     now - this.lastAiRequestTimeMs >= AI_THROTTLE_MS;
 
-      if (isSurge && isThrottleExpired) {
-        console.log(
-          "[ABR] 🚀 Surge detected! Kondisi memenuhi syarat, dobrak cache untuk upgrade ke 720p.",
-        );
-        // Lolos ke bawah (Lorong 2) untuk meminta kalkulasi ulang dari AI Agent
-      } else {
-        // Jika tidak memenuhi syarat lonjakan radikal, kunci keputusan cache dan langsung KELUAR!
+      //   if (isSurge && isThrottleExpired) {
+      //     console.log(
+      //       "[ABR] 🚀 Surge detected! Kondisi memenuhi syarat, dobrak cache untuk upgrade ke 720p.",
+      //     );
+      //     // Lolos ke bawah (Lorong 2) untuk meminta kalkulasi ulang dari AI Agent
+      //   } else {
+      //     // Jika tidak memenuhi syarat lonjakan radikal, kunci keputusan cache dan langsung KELUAR!
+      //     return;
+      //   }
+      // } else {
+      //   console.log("[ABR] Cache NDN tidak ada hasil, lanjut ke AI.");
+      // }
+
+      // =============================================================================
+      // LORONG 2: JALUR AI INFERENCE DENGAN RATE LIMITER WAKTU MUTLAK (ANTI-SPAM)
+      // =============================================================================
+      if (this.isWaitingAI) return;
+
+      if (
+        this.lastAiRequestTimeMs &&
+        now - this.lastAiRequestTimeMs < AI_THROTTLE_MS
+      ) {
         return;
       }
-    } else {
-      console.log("[ABR] Cache NDN tidak ada hasil, lanjut ke AI.");
+
+      // Hanya catat statistika MISS jika sistem benar-benar tidak ditangani oleh NDN sejak awal
+      if (!isHandledByNdn) {
+        this.MemoStatsManager_.recordResult(false);
+      }
+
+      this.lastAiRequestTimeMs = now;
+      this.pendingAiStartTime = performance.now();
+
+      // Jalankan inferensi ke Python secara aman
+      this._requestAiInference(CacheKey, stateData);
     }
-
-    // =============================================================================
-    // LORONG 2: JALUR AI INFERENCE DENGAN RATE LIMITER WAKTU MUTLAK (ANTI-SPAM)
-    // =============================================================================
-    if (this.isWaitingAI) return;
-
-    if (
-      this.lastAiRequestTimeMs &&
-      now - this.lastAiRequestTimeMs < AI_THROTTLE_MS
-    ) {
-      return;
-    }
-
-    // Hanya catat statistika MISS jika sistem benar-benar tidak ditangani oleh NDN sejak awal
-    if (!isHandledByNdn) {
-      this.MemoStatsManager_.recordResult(false);
-    }
-
-    this.lastAiRequestTimeMs = now;
-    this.pendingAiStartTime = performance.now();
-
-    // Jalankan inferensi ke Python secara aman
-    this._requestAiInference(CacheKey, stateData);
   }
 }
