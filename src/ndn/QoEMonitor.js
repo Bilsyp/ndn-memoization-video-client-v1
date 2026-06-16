@@ -1,19 +1,40 @@
 import Papa from "papaparse";
 
+// CENTRALIZED DOM SELECTORS - 100% Sinchronized with index_2.html!
+const DOM_IDS = {
+  downloadBtn: "btn-download-qoe",
+  logBox: "log-box-qoe",
+  score: "score",
+  scoreMessage: "score-message", // Tambahan: Untuk styling container score
+  bitrateVal: "v-br",
+  rebuffVal: "v-rb",
+  switchVal: "v-sw",
+  rebuffSub: "sub-rb",
+  switchSub: "sub-sw",
+  bitrateBar: "bar-br",
+  rebuffBar: "bar-rb",
+  switchBar: "bar-sw",
+  uptime: "uptime-badge",
+  sparkline: "spark",
+  sparkMax: "spark-max",
+};
+
 export class QoEMonitor {
   constructor() {
     this.startPlayTime = performance.now();
     this.lastSwitchTime = performance.now();
-    this.records = []; // Array untuk menampung history data
+    this.records = [];
     this.totalStallTime = 0;
     this.stallStartTime = null;
     this.hasStartedPlayback = false;
     this.switchCount = 0;
     this.bitrateHistory = [];
     this.currentBitrate = 0;
-    document.querySelector("#qoe_download").addEventListener("click", () => {
-      this.exportToCSV("historyQOE.csv"); // pakai arrow function agar `this` tetap bound ke class
-    });
+
+    const downloadBtn = document.getElementById(DOM_IDS.downloadBtn);
+    if (downloadBtn) {
+      downloadBtn.addEventListener("click", () => this.exportToCSV());
+    }
   }
 
   captureRecord(eventType, eventValue) {
@@ -32,6 +53,7 @@ export class QoEMonitor {
       total_stall_sec: stats.effectiveStallTime.toFixed(2),
     });
   }
+
   exportToCSV() {
     if (this.records.length === 0) {
       alert("Belum ada data untuk diekspor!");
@@ -49,36 +71,33 @@ export class QoEMonitor {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url); // Clean up memory leak
   }
-  // --- STATS LOGIC (DIPERBARUI) ---
+
   getStats() {
     const now = performance.now();
     const totalTime = (now - this.startPlayTime) / 1000;
 
-    // Menghitung stall yang sedang berlangsung (real-time)
     let currentStallSession = 0;
     if (this.stallStartTime) {
       currentStallSession = (now - this.stallStartTime) / 1000;
     }
     const effectiveStallTime = this.totalStallTime + currentStallSession;
 
-    // Menghitung weighted bitrate
     let totalWeightedBitrate = 0;
     this.bitrateHistory.forEach((item) => {
       totalWeightedBitrate += item.bitrate * item.duration;
     });
 
-    // Menambahkan durasi bitrate saat ini
     totalWeightedBitrate +=
       (this.currentBitrate * (now - this.lastSwitchTime)) / 1000;
+    const avgBitrate = totalTime > 0 ? totalWeightedBitrate / totalTime : 0;
 
-    const avgBitrate = totalWeightedBitrate / totalTime;
-
-    // Rumus Ratio: (Macet / (Tonton + Macet))
     const rebuffRatio =
-      (effectiveStallTime / (totalTime + effectiveStallTime)) * 100;
-
-    const switchFreq = this.switchCount / (totalTime / 60); // per menit
+      totalTime + effectiveStallTime > 0
+        ? (effectiveStallTime / (totalTime + effectiveStallTime)) * 100
+        : 0;
+    const switchFreq = totalTime > 0 ? this.switchCount / (totalTime / 60) : 0;
 
     return {
       avgBitrate,
@@ -89,16 +108,13 @@ export class QoEMonitor {
     };
   }
 
-  // --- QOE SCORE CALCULATION ---
   calculateQoE(stats) {
     const { avgBitrate, rebuffRatio, switchFreq } = stats;
-
-    // Rumus tanpa Math.max(0, ...) agar nilai negatif terlihat
+    // Standar rumus QoE linear sederhana
     const rawScore = avgBitrate / 1e6 - rebuffRatio * 0.5 - switchFreq * 0.1;
-
-    return rawScore.toFixed(2); // Mengembalikan nilai apa adanya
+    return rawScore.toFixed(2);
   }
-  // --- UI CORE (DIPERBARUI) ---
+
   updateUI(event = null) {
     const stats = this.getStats();
     const {
@@ -108,71 +124,76 @@ export class QoEMonitor {
       totalTime,
       effectiveStallTime,
     } = stats;
+    const qoeScore = parseFloat(this.calculateQoE(stats));
 
-    // Update QoE Score Utama
-    const qoeScore = this.calculateQoE(stats);
-    const scoreEl = document.getElementById("score");
-    if (scoreEl) {
-      scoreEl.textContent = qoeScore;
-      // Feedback visual berdasarkan angka
-      if (qoeScore > 1.5) scoreEl.className = "text-green-600";
-      else if (qoeScore > 0) scoreEl.className = "text-yellow-600";
-      else scoreEl.className = "text-red-600";
+    // 1. Update Score & Dinamis Warna Alert Bok Box
+    const scoreEl = document.getElementById(DOM_IDS.score);
+    const scoreMsgEl = document.getElementById(DOM_IDS.scoreMessage);
+
+    if (scoreEl) scoreEl.textContent = qoeScore.toFixed(2);
+
+    if (scoreMsgEl) {
+      if (qoeScore > 1.5) {
+        scoreMsgEl.className =
+          "text-sm font-semibold p-2 rounded border font-mono bg-emerald-50 border-emerald-200 text-emerald-700";
+      } else if (qoeScore > 0) {
+        scoreMsgEl.className =
+          "text-sm font-semibold p-2 rounded border font-mono bg-amber-50 border-amber-200 text-amber-700";
+      } else {
+        scoreMsgEl.className =
+          "text-sm font-semibold p-2 rounded border font-mono bg-rose-50 border-rose-200 text-rose-700";
+      }
     }
+
     if (event) {
       this.captureRecord(event.type, event.value);
     }
-    // Update Label Values
-    document.getElementById("v-br").textContent = avgBitrate
-      ? (avgBitrate / 1e6).toFixed(2) + " Mbps"
-      : "—";
 
-    document.getElementById("v-rb").textContent = rebuffRatio
-      ? rebuffRatio.toFixed(2) + "%"
-      : "—";
+    // 2. Update Informasi Teks Indikator Utama
+    this.setElementText(
+      DOM_IDS.bitrateVal,
+      avgBitrate ? `${(avgBitrate / 1e6).toFixed(2)} Mbps` : "—",
+    );
+    this.setElementText(DOM_IDS.rebuffVal, `${rebuffRatio.toFixed(2)}%`);
+    this.setElementText(DOM_IDS.switchVal, `${switchFreq.toFixed(2)} /min`);
+    this.setElementText(
+      DOM_IDS.rebuffSub,
+      `${effectiveStallTime.toFixed(2)}s total stall`,
+    );
+    this.setElementText(
+      DOM_IDS.switchSub,
+      `${this.switchCount} total switches`,
+    );
 
-    document.getElementById("v-sw").textContent = switchFreq
-      ? switchFreq.toFixed(2)
-      : "—";
+    // 3. Update Lebar Grafik Progress Bar (Max Bitrate Gauge di-set ke 5 Mbps)
+    this.setBarWidth(DOM_IDS.bitrateBar, (avgBitrate / 5_000_000) * 100);
+    this.setBarWidth(DOM_IDS.rebuffBar, rebuffRatio * 5); // dikali multiplier agar stall kecil tetap keliatan bar-nya
+    this.setBarWidth(DOM_IDS.switchBar, switchFreq * 20);
 
-    // Update Sub-info Detail
-    document.getElementById("sub-rb").textContent =
-      effectiveStallTime.toFixed(2) + "s total stall";
-
-    document.getElementById("sub-sw").textContent =
-      this.switchCount + " total switches";
-
-    // Update Progress Bars
-    document.getElementById("bar-br").style.width =
-      Math.min((avgBitrate / 5_000_000) * 100, 100) + "%";
-
-    document.getElementById("bar-rb").style.width =
-      Math.min(rebuffRatio, 100) + "%";
-
-    document.getElementById("bar-sw").style.width =
-      Math.min(switchFreq * 20, 100) + "%";
-
-    // Update Uptime Badge
+    // 4. Update Uptime Timer Dashboard
     const min = Math.floor(totalTime / 60)
       .toString()
       .padStart(2, "0");
     const sec = Math.floor(totalTime % 60)
       .toString()
       .padStart(2, "0");
-    document.getElementById("uptime-badge").textContent = `${min}:${sec}`;
+    this.setElementText(DOM_IDS.uptime, `${min}:${sec}`);
 
+    // Render Sparkline Mini-Chart
     this.renderSpark();
 
-    // Log Logic
-    const logBox = document.getElementById("log-boxs3");
+    // 5. Log Box Event Listener UI Handler
+    const logBox = document.getElementById(DOM_IDS.logBox);
+    if (!logBox) return;
+
     if (!event) {
-      if (!logBox.innerHTML) {
-        logBox.innerHTML = `<span class="text-gray-400 text-[11px]">— waiting for QoE events —</span>`;
+      if (this.records.length === 0) {
+        logBox.innerHTML = `<span class="text-gray-500 text-[11px] italic">— waiting for QoE events —</span>`;
       }
       return;
     }
 
-    if (this.bitrateHistory.length === 0 && this.switchCount === 0) {
+    if (this.records.length === 1) {
       logBox.innerHTML = "";
     }
 
@@ -181,24 +202,23 @@ export class QoEMonitor {
 
     const badgeClass =
       event.type === "SWITCH"
-        ? "bg-[#EEEDFE] text-[#3C3489]"
+        ? "bg-indigo-900/50 text-indigo-300 border border-indigo-700"
         : event.type.includes("STALL")
-          ? "bg-[#FAEEDA] text-[#633806]"
-          : "bg-[#E1F5EE] text-[#085041]";
+          ? "bg-amber-900/50 text-amber-300 border border-amber-700"
+          : "bg-emerald-900/50 text-emerald-300 border border-emerald-700";
 
     el.innerHTML = `
-      <span class="text-gray-400 min-w-[62px]">${new Date().toLocaleTimeString()}</span>
-      <span class="text-[10px] px-[7px] py-[1px] rounded font-medium ${badgeClass}">
+      <span class="text-gray-500 min-w-[62px]">${new Date().toLocaleTimeString()}</span>
+      <span class="text-[10px] px-1.5 py-[1px] rounded font-medium ${badgeClass}">
         ${event.type.replace("_", " ")}
       </span>
-      ${event.value ? `<span class="text-gray-600">${event.value}</span>` : ""}
+      ${event.value ? `<span class="text-gray-300">${event.value}</span>` : ""}
     `;
 
     logBox.appendChild(el);
     logBox.scrollTop = logBox.scrollHeight;
   }
 
-  // --- METODE LAINNYA ---
   recordSwitch(newBitrate) {
     const now = performance.now();
     const duration = (now - this.lastSwitchTime) / 1000;
@@ -232,22 +252,38 @@ export class QoEMonitor {
   }
 
   renderSpark() {
-    const container = document.getElementById("spark");
+    const container = document.getElementById(DOM_IDS.sparkline);
     if (!container) return;
     container.innerHTML = "";
+
     const data = this.bitrateHistory.slice(-20);
-    if (data.length === 0) return;
-    const max = Math.max(...data.map((d) => d.bitrate), this.currentBitrate);
-    data.forEach((d) => {
+    if (data.length === 0 && this.currentBitrate === 0) return;
+
+    const bitrates = [...data.map((d) => d.bitrate), this.currentBitrate];
+    const max = Math.max(...bitrates);
+
+    bitrates.forEach((br) => {
       const bar = document.createElement("div");
       bar.className = "flex-1 min-w-[4px] rounded-t";
-      bar.style.height = (d.bitrate / max) * 100 + "%";
-      bar.style.background = "#378ADD";
+      bar.style.height = max > 0 ? (br / max) * 100 + "%" : "10%";
+      bar.style.background = "#3b82f6"; // Tailwind Blue-500
       container.appendChild(bar);
     });
-    document.getElementById("spark-max").textContent =
-      (max / 1e6).toFixed(2) + " Mbps";
+
+    const maxEl = document.getElementById(DOM_IDS.sparkMax);
+    if (maxEl) maxEl.textContent = (max / 1e6).toFixed(2) + " Mbps";
   }
+
+  setElementText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  setBarWidth(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.style.width = `${Math.min(Math.max(value, 0), 100)}%`;
+  }
+
   reset() {
     this.startPlayTime = performance.now();
     this.lastSwitchTime = performance.now();
@@ -256,11 +292,12 @@ export class QoEMonitor {
     this.switchCount = 0;
     this.bitrateHistory = [];
     this.currentBitrate = 0;
-    this.hasStartedPlayback = false; // <-- Pastikan ini direset jadi false
+    this.hasStartedPlayback = false;
+    this.records = [];
 
-    // Bersihkan log box secara manual agar tampilan bersih
-    const logBox = document.getElementById("log-boxs3");
-    if (logBox) logBox.innerHTML = "";
+    const logBox = document.getElementById(DOM_IDS.logBox);
+    if (logBox)
+      logBox.innerHTML = `<span class="text-gray-500 text-[11px] italic">— waiting for QoE events —</span>`;
 
     this.updateUI();
   }

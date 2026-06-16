@@ -4,78 +4,76 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Labs-Logic</title>
+    <title>Labs-Logic Dashboard</title>
   </head>
-  <body>
-    <!-- video container  -->
-    <div
-      class="flex min-h-screen flex-col items-center justify-center bg-gray-100 p-4"
-    >
-      <div
-        data-shaka-player-container
-        id="video-container"
-        data-shaka-player-cast-receiver-id="07AEE832"
-        class="relative w-full max-w-3xl overflow-hidden rounded-lg bg-black shadow-2xl aspect-video"
+  <body
+    class="bg-gray-100 min-h-screen p-4 md:p-6 font-sans antialiased text-gray-900"
+  >
+    <main class="max-w-6xl mx-auto flex flex-col gap-6">
+      <section
+        class="flex flex-col items-center justify-center bg-white p-4 rounded-xl shadow-sm border border-gray-200"
       >
-        <video
-          data-shaka-player
-          autoplay
-          controls
-          id="video"
-          class="h-full w-full object-contain"
-        ></video>
-      </div>
-      <!-- 
-    AWAL KONTAINER UTAMA AKSI VIDEO (ID: main-action-container-9922)
-    Kontainer ini berfungsi sebagai baris interaksi utama yang meniru layout YouTube, 
-    berisi informasi channel, tombol subscribe, dan tombol aksi khusus. 
--->
+        <div
+          data-shaka-player-container
+          id="video-container"
+          data-shaka-player-cast-receiver-id="07AEE832"
+          class="relative w-full max-w-3xl overflow-hidden rounded-lg bg-black shadow-2xl aspect-video"
+        >
+          <video
+            data-shaka-player
+            autoplay
+            controls
+            id="video"
+            class="h-full w-full object-contain"
+          ></video>
+        </div>
 
-      <div
-        id="main-action-container-9922"
-        class="flex flex-wrap items-start justify-between gap-4 p-4 font-sans"
-      >
-        <!-- Area Grup Tombol Aksi (Kanan) -->
-        <div id="action-buttons-group-808" class="flex items-center gap-2">
-          <!-- Opsi: Type Protocol Scream -->
-          <button
-            id="btn-protocol-scream-2020"
-            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
-          >
-            <svg
-              class="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+        <div
+          id="video-action-controls"
+          class="flex flex-wrap items-center justify-between w-full max-w-3xl gap-4 pt-4 mt-2 border-t border-gray-100"
+        >
+          <div class="flex items-center gap-3">
+            <button
+              id="btn-protocol-ndn"
+              class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors active:bg-gray-300"
             >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
-              ></path>
-            </svg>
-            <span>NDN</span>
-          </button>
-          <div class="relative inline-block">
-            <!-- Select Button -->
-            <select id="selectAbr">
-              <option value="" disabled selected>
-                -- Pilih Mode Streaming --
-              </option>
-              <option value="NDN_RL">NDN_RL</option>
-              <option value="THROUGHPUT">Throughput-Based (HTTP)</option>
-              <option value="BBA">Buffer-Based (HTTP)</option>
-            </select>
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+                ></path>
+              </svg>
+              <span>NDN Mode</span>
+            </button>
+
+            <div class="relative">
+              <select
+                id="select-abr-mode"
+                class="block w-full rounded-md border-gray-300 py-1.5 pl-3 pr-10 text-sm focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 bg-white shadow-sm border"
+              >
+                <option value="" disabled selected>
+                  -- Pilih Mode Streaming --
+                </option>
+                <option value="NDN_RL">NDN_RL</option>
+                <option value="THROUGHPUT">Throughput-Based (HTTP)</option>
+                <option value="BBA">Buffer-Based (HTTP)</option>
+              </select>
+            </div>
           </div>
 
-          <!-- Opsi: Connection Info (BARU) -->
-          <button
-            id="btn-connection-info-4040"
-            class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-sm font-medium transition-colors border border-transparent active:bg-gray-300"
+          <div
+            id="connection-status-badge"
+            class="flex items-center gap-2 px-4 py-1.5 bg-gray-50 border border-gray-200 text-gray-700 rounded-full text-sm font-medium"
           >
             <svg
-              class="w-5 h-5"
+              class="w-4 h-4 text-gray-500"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -87,274 +85,297 @@
                 d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"
               ></path>
             </svg>
-            <span class="flex flex-col items-start leading-none">
-              <span class="text-[10px] uppercase opacity-60">Connection</span>
-              <span>Server: SG-Primary-01</span>
+            <span class="flex flex-col leading-tight text-left">
+              <span
+                class="text-[9px] font-bold tracking-wider text-gray-400 uppercase"
+                >Connection</span
+              >
+              <span class="text-xs text-gray-600">Server: SG-Primary-01</span>
             </span>
-          </button>
-        </div>
-      </div>
-      <!-- 
-    AKHIR KONTAINER UTAMA AKSI VIDEO (ID: main-action-container-9922) 
--->
-    </div>
-
-    <!-- video container  -->
-    <div id="container-2-layer" class="grid grid-cols-2">
-      <!-- log container -->
-      <div class="font-mono text-[12px] py-3 max-w-[480px]">
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-2.5">
-          <span class="text-[13px] font-medium text-gray-900 font-sans">
-            NDN Memo Stats
-          </span>
-          <button
-            id="memo_download"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            Download Data
-          </button>
-        </div>
-
-        <!-- Stats Grid -->
-        <div class="grid grid-cols-3 gap-2 mb-2.5">
-          <!-- Hits -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">hits</div>
-            <div id="val-hits" class="text-[22px] font-medium text-[#1D9E75]">
-              0
-            </div>
-          </div>
-
-          <!-- Misses -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">misses</div>
-            <div id="val-misses" class="text-[22px] font-medium text-[#D85A30]">
-              0
-            </div>
-          </div>
-
-          <!-- CHR -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">CHR</div>
-            <div id="val-chr" class="text-[22px] font-medium text-gray-900">
-              0%
-            </div>
-
-            <!-- Progress bar -->
-            <div class="h-1 bg-gray-300 rounded mt-1">
-              <div
-                id="chr-bar"
-                class="h-1 bg-[#1D9E75] rounded transition-all duration-400"
-                style="width: 0%"
-              ></div>
-            </div>
           </div>
         </div>
+      </section>
 
-        <!-- Log Box -->
+      <section
+        id="analytics-dashboard"
+        class="grid grid-cols-1 md:grid-cols-2 gap-6"
+      >
         <div
-          id="log-box"
-          class="bg-gray-100 border border-gray-300 rounded-md h-[180px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px]"
+          class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 font-mono text-xs flex flex-col gap-4"
         >
-          <span class="text-gray-400 text-[11px]">
-            — waiting for memo events —
-          </span>
-        </div>
-      </div>
-      <!-- log Container  -->
-      <!-- Latency Monitoring -->
-      <div class="font-mono text-[12px] py-3 max-w-[500px]">
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-2.5">
-          <span class="text-[13px] font-medium text-gray-900 font-sans">
-            Latency Monitor
-          </span>
-          <button
-            id="latency_download"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            Download Data
-          </button>
-        </div>
-
-        <!-- Stats -->
-        <div class="grid grid-cols-3 gap-2 mb-2.5">
-          <!-- NDN -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">avg NDN</div>
-            <div id="v-ndn" class="text-[22px] font-medium text-[#1D9E75]">
-              —
-            </div>
-            <div id="c-ndn" class="text-[10px] text-gray-400">0 samples</div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[5px]">
-              <div
-                id="bar-ndn"
-                class="h-1 rounded transition-all duration-400 bg-[#1D9E75]"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-
-          <!-- AI -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">avg AI</div>
-            <div id="v-ai" class="text-[22px] font-medium text-[#7F77DD]">
-              —
-            </div>
-            <div id="c-ai" class="text-[10px] text-gray-400">0 samples</div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[5px]">
-              <div
-                id="bar-ai"
-                class="h-1 rounded transition-all duration-400 bg-[#7F77DD]"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-
-          <!-- Saving -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">NDN saving</div>
-            <div id="v-save" class="text-[22px] font-medium text-gray-900">
-              —
-            </div>
-            <div class="text-[10px] text-gray-400">vs AI server</div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[5px]">
-              <div
-                id="bar-save"
-                class="h-1 rounded transition-all duration-400 bg-[#EF9F27]"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Log -->
-        <div
-          id="log-boxs"
-          class="bg-gray-100 border border-gray-300 rounded-md h-[160px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px]"
-        >
-          <span class="text-gray-400 text-[11px]">
-            — waiting for latency events —
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <div id="container-3-layer" class="grid grid-cols-2">
-      <div class="py-3 max-w-[520px]">
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-3">
-          <span class="text-[13px] font-medium text-gray-900">
-            QoE Monitor
-          </span>
-
-          <div class="flex gap-1.5 items-center">
-            <span
-              id="uptime-badge"
-              class="text-[10px] font-mono text-gray-400 px-2 py-[2px] border border-gray-300 rounded"
+          <div class="flex items-center justify-between font-sans">
+            <h3 class="text-sm font-semibold text-gray-900">NDN Memo Stats</h3>
+            <button
+              id="btn-download-memo"
+              class="text-xs px-2.5 py-1 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition-colors"
             >
-              00:00
-            </span>
+              Download Data
+            </button>
           </div>
-          <button
-            id="qoe_download"
-            class="text-[11px] px-2.5 py-1 border border-gray-300 rounded-md text-gray-500 hover:bg-gray-100"
-          >
-            Download Data
-          </button>
-        </div>
 
-        <!-- Stats -->
-        <div class="grid grid-cols-3 gap-2 mb-3">
-          <!-- Bitrate -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">avg bitrate</div>
-            <div id="v-br" class="text-[20px] font-medium text-[#185FA5]">
-              —
-            </div>
-            <div class="text-[10px] text-gray-400 mt-[2px]">Mbps weighted</div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
               <div
-                id="bar-br"
-                class="h-1 rounded bg-[#378ADD] transition-all duration-500"
-                style="width: 0%"
-              ></div>
-            </div>
-          </div>
-
-          <!-- Rebuffer -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">rebuffering</div>
-            <div id="v-rb" class="text-[20px] font-medium text-[#BA7517]">
-              —
-            </div>
-            <div id="sub-rb" class="text-[10px] text-gray-400 mt-[2px]">
-              0.0s total stall
-            </div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                hits
+              </div>
               <div
-                id="bar-rb"
-                class="h-1 rounded bg-[#EF9F27] transition-all duration-500"
-                style="width: 0%"
-              ></div>
+                id="memo-val-hits"
+                class="text-2xl font-bold text-emerald-600"
+              >
+                0
+              </div>
             </div>
-          </div>
-
-          <!-- Switch -->
-          <div class="bg-gray-100 rounded-md px-3.5 py-2.5">
-            <div class="text-[11px] text-gray-500 mb-[2px]">switch freq</div>
-            <div id="v-sw" class="text-[20px] font-medium text-[#7F77DD]">
-              —
-            </div>
-            <div id="sub-sw" class="text-[10px] text-gray-400 mt-[2px]">
-              0 total switches
-            </div>
-
-            <div class="h-1 bg-gray-300 rounded mt-[6px]">
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
               <div
-                id="bar-sw"
-                class="h-1 rounded bg-[#7F77DD] transition-all duration-500"
-                style="width: 0%"
-              ></div>
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                misses
+              </div>
+              <div
+                id="memo-val-misses"
+                class="text-2xl font-bold text-orange-600"
+              >
+                0
+              </div>
+            </div>
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                CHR
+              </div>
+              <div id="memo-val-chr" class="text-2xl font-bold text-gray-900">
+                0%
+              </div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="chr-bar"
+                  class="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
             </div>
           </div>
-        </div>
-
-        <!-- Bitrate History -->
-        <div class="mb-3">
-          <div class="text-[11px] text-gray-400 mb-1 tracking-wide uppercase">
-            bitrate history
-          </div>
-
-          <div id="spark" class="flex items-end gap-[2px] h-[32px] mt-2"></div>
 
           <div
-            class="flex justify-between text-[10px] text-gray-400 font-mono mt-[2px]"
+            id="log-box-memo"
+            class="bg-gray-900 text-gray-300 rounded-lg h-44 overflow-y-auto p-3 flex flex-col gap-1 border border-gray-800 shadow-inner"
           >
-            <span>low</span>
-            <span id="spark-max">—</span>
+            <span class="text-gray-500 text-[11px] italic"
+              >— waiting for memo events —</span
+            >
           </div>
         </div>
 
-        <!-- Log -->
         <div
-          id="log-boxs3"
-          class="bg-gray-100 border border-gray-300 rounded-md h-[140px] overflow-y-auto px-2.5 py-2 flex flex-col gap-[3px] font-mono"
+          class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 font-mono text-xs flex flex-col gap-4"
         >
-          <span class="text-gray-400 text-[11px]">
-            — waiting for QoE events —
-          </span>
-        </div>
-        <div class="" id="score-message">score : <span id="score"></span></div>
-      </div>
-    </div>
+          <div class="flex items-center justify-between font-sans">
+            <h3 class="text-sm font-semibold text-gray-900">Latency Monitor</h3>
+            <button
+              id="btn-download-latency"
+              class="text-xs px-2.5 py-1 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              Download Data
+            </button>
+          </div>
 
-    <script type="module" src="/src/main.js"></script>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                avg NDN
+              </div>
+              <div id="v-ndn" class="text-2xl font-bold text-emerald-600">
+                —
+              </div>
+              <div id="c-ndn" class="text-[10px] text-gray-400 mt-1">
+                0 samples
+              </div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-ndn"
+                  class="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                avg AI
+              </div>
+              <div id="v-ai" class="text-2xl font-bold text-indigo-600">—</div>
+              <div id="c-ai" class="text-[10px] text-gray-400 mt-1">
+                0 samples
+              </div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-ai"
+                  class="h-full bg-indigo-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] font-sans text-gray-500 uppercase tracking-wider mb-1"
+              >
+                NDN saving
+              </div>
+              <div id="v-save" class="text-2xl font-bold text-gray-900">—</div>
+              <div class="text-[10px] text-gray-400 mt-1">vs AI server</div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-save"
+                  class="h-full bg-amber-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="log-box-latency"
+            class="bg-gray-900 text-gray-300 rounded-lg h-40 overflow-y-auto p-3 flex flex-col gap-1 border border-gray-800 shadow-inner"
+          >
+            <span class="text-gray-500 text-[11px] italic"
+              >— waiting for latency events —</span
+            >
+          </div>
+        </div>
+
+        <div
+          class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 md:col-span-2 flex flex-col gap-4"
+        >
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-gray-900">QoE Monitor</h3>
+            <div class="flex gap-3 items-center">
+              <span
+                id="uptime-badge"
+                class="text-xs font-mono bg-gray-100 px-2 py-1 border border-gray-200 rounded text-gray-600"
+              >
+                00:00
+              </span>
+              <button
+                id="btn-download-qoe"
+                class="text-xs px-2.5 py-1 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition-colors"
+              >
+                Download Data
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] text-gray-500 uppercase tracking-wider mb-1"
+              >
+                avg bitrate
+              </div>
+              <div id="v-br" class="text-2xl font-bold text-blue-600">—</div>
+              <div class="text-[10px] text-gray-400 mt-1">Mbps weighted</div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-br"
+                  class="h-full bg-blue-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] text-gray-500 uppercase tracking-wider mb-1"
+              >
+                rebuffering
+              </div>
+              <div id="v-rb" class="text-2xl font-bold text-amber-600">—</div>
+              <div id="sub-rb" class="text-[10px] text-gray-400 mt-1">
+                0.0s total stall
+              </div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-rb"
+                  class="h-full bg-amber-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+            <div class="bg-gray-50 border border-gray-100 rounded-lg p-3">
+              <div
+                class="text-[11px] text-gray-500 uppercase tracking-wider mb-1"
+              >
+                switch freq
+              </div>
+              <div id="v-sw" class="text-2xl font-bold text-purple-600">—</div>
+              <div id="sub-sw" class="text-[10px] text-gray-400 mt-1">
+                0 total switches
+              </div>
+              <div
+                class="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden"
+              >
+                <div
+                  id="bar-sw"
+                  class="h-full bg-purple-500 rounded-full transition-all duration-300"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div
+              class="text-[11px] text-gray-400 tracking-wide uppercase font-semibold mb-1"
+            >
+              bitrate history
+            </div>
+            <div
+              id="spark"
+              class="flex items-end gap-[2px] h-8 mt-2 bg-gray-50 rounded p-1 border border-gray-100"
+            ></div>
+            <div
+              class="flex justify-between text-[10px] text-gray-400 font-mono mt-1"
+            >
+              <span>low</span>
+              <span id="spark-max">—</span>
+            </div>
+          </div>
+
+          <div
+            id="log-box-qoe"
+            class="bg-gray-900 text-gray-300 rounded-lg h-36 overflow-y-auto p-3 flex flex-col gap-1 border border-gray-800 shadow-inner font-mono text-xs"
+          >
+            <span class="text-gray-500 text-[11px] italic"
+              >— waiting for QoE events —</span
+            >
+          </div>
+
+          <div
+            class="text-sm font-semibold text-gray-700 bg-gray-50 p-2 rounded border border-gray-200 font-mono"
+            id="score-message"
+          >
+            Score: <span id="score" class="text-indigo-600">0</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

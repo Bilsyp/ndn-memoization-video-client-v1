@@ -7,7 +7,7 @@ import { LatencyMonitor } from "../ndn/LatencyMonitor";
 // =============================================================================
 // CONFIGURATION CONSTANTS
 // =============================================================================
-const WS_SOCKET_URL = "ws://192.168.1.110:5152/ws";
+const WS_SOCKET_URL = "wss://bridge.ryvo.fun/ws/";
 const NUM_ACTIONS = 4;
 const SCALE_TARGET_MBPS = 5.1;
 const LOW_BUFFER_THRESHOLD = 5.1; // Disamakan dengan batas lokal panic mode

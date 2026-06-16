@@ -1,8 +1,28 @@
 import Papa from "papaparse";
+
+// CENTRALIZED DOM SELECTORS - 100% Match dengan index.html!
+const DOM_IDS = {
+  downloadBtn: "btn-download-latency",
+  logBox: "log-box-latency",
+  selectAbr: "select-abr-mode", // Fix: Sebelumnya "selectAbr"
+
+  // Value text targets
+  avgNdnVal: "v-ndn", // Fix: Sebelumnya "latency-ndn-avg"
+  avgAiVal: "v-ai", // Fix: Sebelumnya "latency-ai-avg"
+  savingVal: "v-save", // Fix: Sebelumnya "latency-saving"
+
+  // Sample count text targets
+  countNdn: "c-ndn", // Tambahan: Sinkronisasi jumlah sampel NDN
+  countAi: "c-ai", // Tambahan: Sinkronisasi jumlah sampel AI
+
+  // Progress bar targets
+  barNdn: "bar-ndn", // Tambahan: Animasi progress bar NDN
+  barAi: "bar-ai", // Tambahan: Animasi progress bar AI
+  barSave: "bar-save", // Tambahan: Animasi progress bar Saving
+};
+
 export class LatencyMonitor {
   constructor() {
-    // this.ndnTimes = [];
-    // this.aiTimes = [];
     this.history = [];
     this.latencyMap = {
       NDN: [],
@@ -12,17 +32,12 @@ export class LatencyMonitor {
     this.avgNDN = null;
     this.avgAI = null;
     this.saving = null;
-    this.ndnTimes = null;
-    this.aiTimes = null;
-    const selectElem = document.getElementById("selectAbr");
 
+    // Sinkronisasi pendeteksi perubahan mode ABR yang sekarang sudah valid ID-nya
+    const selectElem = document.getElementById(DOM_IDS.selectAbr);
     if (selectElem) {
       selectElem.addEventListener("change", (e) => {
-        const selectedValue = e.target.value;
-
-        // Jika pindah ke mode yang bukan NDN, reset data latency
-        // agar data lama tidak mengganggu perhitungan mode baru
-        if (selectedValue !== "NDN_RL") {
+        if (e.target.value !== "NDN_RL") {
           console.log(
             "LatencyMonitor: Non-NDN mode detected, resetting data...",
           );
@@ -30,11 +45,13 @@ export class LatencyMonitor {
         }
       });
     }
-    document
-      .querySelector("#latency_download")
-      .addEventListener("click", () => {
-        this.downloadHistoryAsCSV("history2s.csv"); // pakai arrow function agar `this` tetap bound ke class
+
+    const downloadBtn = document.getElementById(DOM_IDS.downloadBtn);
+    if (downloadBtn) {
+      downloadBtn.addEventListener("click", () => {
+        this.downloadHistoryAsCSV(`Latency_Report_${new Date().getTime()}.csv`);
       });
+    }
   }
 
   record(type, duration) {
@@ -43,114 +60,97 @@ export class LatencyMonitor {
     }
 
     this.latencyMap[type].push(duration);
-    // console.log(this.latencyMap[type]);
+    this.calculateStats();
+
     const entry = {
-      type,
-      duration: Math.round(duration),
       time: new Date().toLocaleTimeString(),
+      type: type,
+      duration: duration.toFixed(2) + "ms",
     };
     this.history.push(entry);
 
-    this.updateUI(entry); // 🔥 inject ke UI
+    this.updateLogBox(entry);
   }
 
-  getAverage(type) {
-    const times = this.latencyMap[type] || [];
-    if (times.length === 0) return 0;
+  calculateStats() {
+    const avg = (arr) =>
+      arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
 
-    const sum = times.reduce((a, b) => a + b, 0);
-    return Number((sum / times.length).toFixed(2));
-  }
+    const ndnAvg = avg(this.latencyMap.NDN);
+    const aiAvg = avg(this.latencyMap.AI);
 
-  calculateSavings() {
-    const avgAI = parseFloat(this.getAverage("AI"));
-    const avgNDN = parseFloat(this.getAverage("NDN"));
-    if (avgAI === 0 || avgNDN === 0) return 0;
+    this.avgNDN = ndnAvg;
+    this.avgAI = aiAvg;
 
-    const saved = ((avgAI - avgNDN) / avgAI) * 100;
-    return saved.toFixed(2);
-  }
-
-  // 🔥 CORE UI SYNC
-  updateUI(entry = null) {
-    this.avgNDN = this.getAverage("NDN");
-    this.avgAI = this.getAverage("AI");
-    this.saving = this.calculateSavings();
-
-    // ambil data array
-    this.ndnTimes = this.latencyMap["NDN"] || [];
-    this.aiTimes = this.latencyMap["AI"] || [];
-
-    // update value
-    document.getElementById("v-ndn").textContent =
-      this.avgNDN === 0 ? "—" : this.avgNDN + "ms";
-
-    document.getElementById("v-ai").textContent =
-      this.avgAI === 0 ? "—" : this.avgAI + "ms";
-
-    document.getElementById("v-save").textContent =
-      this.saving === 0 ? "—" : this.saving + "%";
-
-    // update count
-    document.getElementById("c-ndn").textContent =
-      `${this.ndnTimes.length} samples`;
-
-    document.getElementById("c-ai").textContent =
-      `${this.aiTimes.length} samples`;
-
-    // normalize bar
-    const max = Math.max(...this.ndnTimes, ...this.aiTimes, 1);
-
-    const ndnWidth = this.avgNDN === 0 ? 0 : (this.avgNDN / max) * 100;
-    const aiWidth = this.avgAI === 0 ? 0 : (this.avgAI / max) * 100;
-
-    document.getElementById("bar-ndn").style.width = this.ndnWidth + "%";
-    document.getElementById("bar-ai").style.width = this.aiWidth + "%";
-    document.getElementById("bar-save").style.width = this.saving + "%";
-
-    const logBox = document.getElementById("log-boxs");
-
-    // state awal
-    if (!entry) {
-      logBox.innerHTML = `<span class="text-gray-400 text-[11px]">— waiting for latency events —</span>`;
-      return;
+    if (ndnAvg > 0 && aiAvg > 0) {
+      this.saving = ((aiAvg - ndnAvg) / aiAvg) * 100;
+    } else {
+      this.saving = 0;
     }
 
-    // 🔥 color map (biar gak if-else terus)
-    const colorMap = {
-      NDN: "bg-[#E1F5EE] text-[#085041]",
-      AI: "bg-[#EEEDFE] text-[#3C3489]",
-      THROUGHPUT: "bg-[#FFF4E5] text-[#7A4F01]",
-    };
+    // 1. Update text angka utama ke UI
+    this.setElementText(
+      DOM_IDS.avgNdnVal,
+      ndnAvg ? `${ndnAvg.toFixed(2)} ms` : "—",
+    );
+    this.setElementText(
+      DOM_IDS.avgAiVal,
+      aiAvg ? `${aiAvg.toFixed(2)} ms` : "—",
+    );
+    this.setElementText(
+      DOM_IDS.savingVal,
+      this.saving ? `${this.saving.toFixed(1)}%` : "—",
+    );
 
-    // 🔥 hapus placeholder kalau ini event pertama
-    if (
-      logBox.children.length === 1 &&
-      logBox.textContent.includes("waiting")
-    ) {
+    // 2. Update status jumlah counter sample text
+    this.setElementText(
+      DOM_IDS.countNdn,
+      `${this.latencyMap.NDN.length} samples`,
+    );
+    this.setElementText(
+      DOM_IDS.countAi,
+      `${this.latencyMap.AI.length} samples`,
+    );
+
+    // 3. Update Progress Bar secara visual (Asumsi max nilai normal gauge latency 500ms untuk skala bar)
+    const maxLatencyGauge = 500;
+    const ndnPercentage = Math.min((ndnAvg / maxLatencyGauge) * 100, 100);
+    const aiPercentage = Math.min((aiAvg / maxLatencyGauge) * 100, 100);
+
+    this.setBarWidth(DOM_IDS.barNdn, ndnPercentage);
+    this.setBarWidth(DOM_IDS.barAi, aiPercentage);
+    this.setBarWidth(DOM_IDS.barSave, this.saving);
+  }
+
+  updateLogBox(entry) {
+    const logBox = document.getElementById(DOM_IDS.logBox);
+    if (!logBox) return;
+
+    if (this.history.length === 1) {
       logBox.innerHTML = "";
     }
 
-    // create log row
     const el = document.createElement("div");
-    el.className = "flex gap-2 items-baseline text-[12px]";
+    el.className = "flex gap-2 items-baseline text-[11px] font-mono mb-1";
+
+    const badgeClass =
+      entry.type === "NDN"
+        ? "text-[#1D9E75] font-semibold"
+        : "text-[#4F46E5] font-semibold";
 
     el.innerHTML = `
-  <span class="text-gray-400 min-w-[62px]">${entry.time}</span>
-  <span class="text-[10px] px-[7px] py-[1px] rounded font-medium ${
-    colorMap[entry.type] || "bg-gray-200 text-gray-800"
-  }">
-    ${entry.type}
-  </span>
-  <span class="text-gray-600">${entry.duration} ms</span>
-`;
+      <span class="text-gray-400 min-w-[60px]">${entry.time}</span>
+      <span class="${badgeClass}">[${entry.type}]</span>
+      <span class="text-gray-300 font-bold">${entry.duration}</span>
+    `;
 
     logBox.appendChild(el);
     logBox.scrollTop = logBox.scrollHeight;
   }
-  downloadHistoryAsCSV(filename = "latency-keputusan.csv") {
+
+  downloadHistoryAsCSV(filename = "latency_history.csv") {
     if (!this.history || this.history.length === 0) {
-      alert("Tidak ada data untuk didownload!");
+      alert("Tidak ada data latency untuk didownload!");
       return;
     }
 
@@ -159,45 +159,53 @@ export class LatencyMonitor {
       quotes: true,
       newline: "\r\n",
     });
-
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
-    link.href = url;
     link.setAttribute("href", url);
-    link.setAttribute("download", `Latency_Report_${new Date().getTime()}.csv`);
+    link.setAttribute("download", filename);
+    link.style.visibility = "hidden";
     document.body.appendChild(link);
     link.click();
 
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }
+
+  setElementText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  // Helper baru untuk memanipulasi lebar tailwind progress bar
+  setBarWidth(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.style.width = `${Math.min(Math.max(value, 0), 100)}%`;
+  }
+
   reset() {
     this.history = [];
-    this.latencyMap = {
-      NDN: [],
-      AI: [],
-      THROUGHPUT: [],
-    };
+    this.latencyMap = { NDN: [], AI: [], THROUGHPUT: [] };
     this.avgNDN = null;
     this.avgAI = null;
-    this.aiTimes = null;
-    this.ndnTimes = null;
     this.saving = null;
-    // Opsional: Bersihkan tampilan log di UI jika ada
-    const logBox = document.getElementById("log-boxs");
+
+    // Balikin ke default state
+    this.setElementText(DOM_IDS.avgNdnVal, "—");
+    this.setElementText(DOM_IDS.avgAiVal, "—");
+    this.setElementText(DOM_IDS.savingVal, "—");
+    this.setElementText(DOM_IDS.countNdn, "0 samples");
+    this.setElementText(DOM_IDS.countAi, "0 samples");
+
+    this.setBarWidth(DOM_IDS.barNdn, 0);
+    this.setBarWidth(DOM_IDS.barAi, 0);
+    this.setBarWidth(DOM_IDS.barSave, 0);
+
+    const logBox = document.getElementById(DOM_IDS.logBox);
     if (logBox) {
       logBox.innerHTML =
         '<div class="text-gray-400 italic text-[11px]">Data reset (Non-NDN mode)</div>';
     }
-    document.getElementById("v-ndn").textContent = "—";
-    document.getElementById("c-ndn").textContent = `${0} samples`;
-    document.getElementById("v-ai").textContent = "—";
-    document.getElementById("v-save").textContent = "—";
-    document.getElementById("c-ai").textContent = `${0} samples`;
-    console.log("LatencyMonitor: Data has been cleared.");
   }
 }
-
-// init

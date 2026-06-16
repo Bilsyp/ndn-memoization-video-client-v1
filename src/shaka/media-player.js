@@ -8,12 +8,11 @@ import { BufferBasedManager } from "../abr/BufferBasedManager";
 let cwndHistory = [];
 let playerInstance = null;
 const playBtn = document.getElementById("btn-play-direct-1010");
-const selectedLabel = document.getElementById("selectAbr");
+const selectedLabel = document.getElementById("select-abr-mode");
 const videoMap = {
-  NDN_RL: "ndn:/hai/china-university/playlist.mpd",
-  THROUGHPUT:
-    "http://192.168.1.12:3000/stream/video/china-university/playlist.mpd",
-  BBA: "http://192.168.1.12:3000/stream/video/china-university/playlist.mpd",
+  NDN_RL: "ndn:/cosmic/video/china-university/playlist.mpd",
+  THROUGHPUT: "https://first.ryvo.fun/vod/china-university/playlist.mpd",
+  BBA: "https://first.ryvo.fun/vod/china-university/playlist.mpd",
 };
 const qoeMonitor = new QoEMonitor();
 

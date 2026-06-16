@@ -14,7 +14,8 @@ export default async function connect(preferManual = true) {
     try {
       // const preferredRouter = "wss://node-1.ryvo.fun/ws/";
       // const preferredRouter = "wss://node-1.ryvo.fun/ws/";
-      const preferredRouter = "ws://192.168.1.110:9696/ws/";
+      // const preferredRouter = "ws://192.168.1.110:9696/ws/";
+      const preferredRouter = "wss://first.ryvo.fun/ws/";
 
       if (preferredRouter) {
         const { face } = await connectToRouter(preferredRouter, {

@@ -1,23 +1,43 @@
 import Papa from "papaparse";
 
+// Centralizing DOM selectors biar sinkronisasi dengan index.html super gampang
+const DOM_IDS = {
+  downloadBtn: "btn-download-memo", // Menyesuaikan dengan pola penamaan di HTML
+  logBox: "log-box-memo", // Container khusus log memoization
+  hitRatioVal: "memo-chr-val", // Menampilkan persentase CHR
+  hitCountVal: "memo-hit-val", // Menampilkan jumlah HIT
+  missCountVal: "memo-miss-val", // Menampilkan jumlah MISS
+};
+
 export class MemoStatsManager {
   constructor() {
     this.hits = 0;
     this.misses = 0;
     this.history = [];
+
     const selectElem = document.getElementById("selectAbr");
     if (selectElem) {
       selectElem.addEventListener("change", (e) => {
         // Reset jika pindah ke mode selain NDN_RL
-        // (asumsi Memoization hanya berjalan di mode NDN)
         if (e.target.value !== "NDN_RL") {
           this.reset();
         }
       });
     }
-    document.querySelector("#memo_download").addEventListener("click", () => {
-      this.downloadHistoryAsCSV("history.csv"); // pakai arrow function agar `this` tetap bound ke class
-    });
+
+    // Fixed: Menggunakan ID tombol yang sinkron dan aman dari error null
+    const downloadBtn = document.getElementById(DOM_IDS.downloadBtn);
+    if (downloadBtn) {
+      downloadBtn.addEventListener("click", () => {
+        this.downloadHistoryAsCSV(`Memo_Report_${new Date().getTime()}.csv`);
+      });
+    }
+  }
+
+  getHitRatio() {
+    const total = this.hits + this.misses;
+    if (total === 0) return 0;
+    return ((this.hits / total) * 100).toFixed(1);
   }
 
   recordResult(isHit) {
@@ -29,87 +49,58 @@ export class MemoStatsManager {
 
     const ratio = this.getHitRatio();
 
-    // simpan history
+    // Simpan data ke history untuk kebutuhan export CSV
     const entry = {
       time: new Date().toLocaleTimeString(),
-      isHit,
-      ratio,
+      isHit: isHit ? "HIT" : "MISS",
+      ratio: ratio,
     };
     this.history.push(entry);
 
-    // console.log(
-    //   `📊 [Stats] Memo Hit: ${isHit ? "✅ YES" : "❌ NO"} | CHR: ${ratio}%`,
-    // );
+    // Update elemen text di UI secara aman
+    this.setElementText(DOM_IDS.hitRatioVal, `${ratio}%`);
+    this.setElementText(DOM_IDS.hitCountVal, this.hits);
+    this.setElementText(DOM_IDS.missCountVal, this.misses);
 
-    // 🔥 update UI
-    this.updateUI(entry);
+    // Jalankan update untuk boks log ringkas
+    this.updateLogBox(entry);
   }
 
-  getHitRatio() {
-    const total = this.hits + this.misses;
-    if (total === 0) return 0;
-    return ((this.hits / total) * 100).toFixed(2);
-  }
+  // Helper method untuk update log box agar kodenya bersih dan scalable
+  updateLogBox(entry) {
+    const logBox = document.getElementById(DOM_IDS.logBox);
+    if (!logBox) return;
 
-  reset() {
-    this.hits = 0;
-    this.misses = 0;
-    this.history = [];
-    console.log("MemoStatsManager: Statistics Reset.");
-    this.updateUI();
-  }
-
-  // 🔥 CORE: sync ke HTML
-  updateUI(entry = null) {
-    // update angka
-    document.getElementById("val-hits").textContent = this.hits;
-    document.getElementById("val-misses").textContent = this.misses;
-
-    const ratio = this.getHitRatio();
-    document.getElementById("val-chr").textContent = ratio + "%";
-    document.getElementById("chr-bar").style.width = ratio + "%";
-
-    const logBox = document.getElementById("log-box");
-
-    // kalau reset → kosongin
-    if (!entry) {
-      logBox.innerHTML = `<span class="text-gray-400 text-[11px]">— waiting for memo events —</span>`;
-      return;
-    }
-
-    // hapus placeholder pertama
+    // Bersihkan placeholder awal jika ini adalah data pertama
     if (this.history.length === 1) {
       logBox.innerHTML = "";
     }
 
-    // bikin log entry
     const el = document.createElement("div");
-    el.className = "flex gap-2 items-baseline text-[11px]";
+    el.className = "flex gap-2 items-baseline text-[11px] font-mono mb-1";
+
+    const statusClass =
+      entry.isHit === "HIT"
+        ? "text-[#1D9E75] font-bold"
+        : "text-[#D85A30] font-bold";
 
     el.innerHTML = `
       <span class="text-gray-400 min-w-[60px]">${entry.time}</span>
-      <span class="${entry.isHit ? "text-[#1D9E75]" : "text-[#D85A30]"}">
-        ${entry.isHit ? "HIT" : "MISS"}
-      </span>
+      <span class="${statusClass}">${entry.isHit}</span>
       <span class="text-gray-500">CHR ${entry.ratio}%</span>
     `;
 
     logBox.appendChild(el);
-
-    // auto scroll ke bawah
     logBox.scrollTop = logBox.scrollHeight;
   }
-  downloadHistoryAsCSV(filename = "history.csv") {
+
+  downloadHistoryAsCSV(filename = "memo_history.csv") {
     if (!this.history || this.history.length === 0) {
       alert("Tidak ada data untuk didownload!");
       return;
     }
-    const formattedHistory = this.history.map((entry) => ({
-      time: entry.time,
-      isHit: entry.isHit ? "HIT" : "MISS",
-      ratio: entry.ratio,
-    }));
-    const csv = Papa.unparse(formattedHistory, {
+
+    const csv = Papa.unparse(this.history, {
       header: true,
       quotes: true,
       newline: "\r\n",
@@ -119,15 +110,37 @@ export class MemoStatsManager {
     const url = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `Memo_Report_${new Date().getTime()}.csv`);
-
+    link.setAttribute("href", url);
+    link.setAttribute("download", filename);
+    link.style.visibility = "hidden";
     document.body.appendChild(link);
+
     link.click();
 
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }
-}
 
-// init
+  // Helper utility untuk menghindari repetitive document.getElementById
+  setElementText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  reset() {
+    this.hits = 0;
+    this.misses = 0;
+    this.history = [];
+
+    // Reset teks di UI kembalikan ke state awal
+    this.setElementText(DOM_IDS.hitRatioVal, "0%");
+    this.setElementText(DOM_IDS.hitCountVal, "0");
+    this.setElementText(DOM_IDS.missCountVal, "0");
+
+    const logBox = document.getElementById(DOM_IDS.logBox);
+    if (logBox) {
+      logBox.innerHTML =
+        '<div class="text-gray-400 italic text-[11px]">— data reset (Non-NDN mode) —</div>';
+    }
+  }
+}
