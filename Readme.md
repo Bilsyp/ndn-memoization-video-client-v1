@@ -1,4 +1,4 @@
-# NDN Video Streaming Player (2MinNGU)
+# NDN Video Streaming Player
 
 Aplikasi streaming video modern yang menggabungkan **Shaka Player** dengan teknologi **Named Data Networking (NDN)** untuk memberikan pengalaman pemutaran video berkualitas tinggi dengan adaptif bitrate management dan monitoring QoE yang komprehensif.
 

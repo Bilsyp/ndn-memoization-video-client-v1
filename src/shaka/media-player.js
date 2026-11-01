@@ -1,135 +1,387 @@
+/**
+ * media-player.js — Shaka player + pemilihan mode eksperimen
+ * =============================================================================
+ * Mode (value <option> di #select-abr-mode, atau URL ?mode=V42_D):
+ *   V42_A     PPO murni          (abr-ndnv6 mode A)   via NDN
+ *   V42_B     PPO + Gov          (abr-ndnv6 mode B)   via NDN
+ *   V42_C     PPO + Reuse        (abr-ndnv6 mode C)   via NDN
+ *   V42_D     Full               (abr-ndnv6 mode D)   via NDN
+ *   RATE      Rate-based         (abr-ndnv6 mode R)   via NDN  — tanpa RL, tanpa bridge (= sim rate@nogov)
+ *   RATE_GOV  Rate-based + Gov   (abr-ndnv6 mode RG)  via NDN  — tanpa RL, tanpa bridge (= sim rate@gov)
+ *   BUFFER    Buffer-based       (abr-ndnv6 mode BB)  via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
+ *
+ *   Ablation (R, BB, A, RG, B, C, D) = semua mode v6 di atas, pengolahan keputusan sesuai
+ *   algoritma masing-masing. Di luar ablation hanya:
+ *   NDN_RL                    legacy V39 + v4 (abr-ndnv4)
+ *
+ * SATU SUMBER VIDEO: semua mode memuat manifest yang sama (MANIFEST_URI, ndn:/...). Jalur HTTP
+ * dan ABR bawaan Shaka (SimpleAbrManager / BufferBasedManager) sudah dihapus; rate-based dan
+ * buffer-based untuk ablation ada di abr-ndnv6 (mode R / RG / BB).
+ * Memilih mode di dropdown juga menulis ?mode=<KEY> ke URL (parameter lain, mis. ?shadow= /
+ * ?lifetime=, dipertahankan), jadi reload / salin URL mengulang mode yang sama.
+ *
+ * Perbaikan:
+ *   W1  case dropdown sekarang cocok dengan value <option> (baseline benar-benar terpasang)
+ *   W4  jam QoE mulai di event `playing` pertama, bukan saat dropdown dipilih / setelah load;
+ *       bitrate awal dicatat tanpa dihitung sebagai switch; startup delay dicatat terpisah
+ *   W5  ABR lama di-release (WebSocket ditutup) sebelum mode baru dipasang;
+ *       player di-unload dulu supaya Shaka membuat ABR baru
+ *
+ * Satu run = satu kali pilih mode. `window.ndnLab.downloadRun()` (atau tombol #btn-download-run
+ * kalau ada) mengunduh JSON: meta run + QoE + data ABR (keputusan, agreement) untuk mode v6.
+ * =============================================================================
+ */
 import shaka from "shaka-player/dist/shaka-player.ui";
 import "shaka-player/dist/controls.css";
 import { shakaNDN } from "../ndn";
-import { NDNABR } from ".";
+import NdnAbrV4 from "./abr-ndnv4.js";
+import NdnAbrV6 from "./abr-ndnv6.js";
 import { QoEMonitor } from "../ndn/QoEMonitor";
-import { SimpleAbrManager } from "../abr/simple_abr_manager";
-import { BufferBasedManager } from "../abr/BufferBasedManager";
-let cwndHistory = [];
-let playerInstance = null;
-const playBtn = document.getElementById("btn-play-direct-1010");
-const selectedLabel = document.getElementById("select-abr-mode");
-const videoMap = {
-  NDN_RL: "ndn:/cosmic/video/china-university/playlist.mpd",
-  THROUGHPUT: "https://first.ryvo.fun/vod/china-university/playlist.mpd",
-  BBA: "https://first.ryvo.fun/vod/china-university/playlist.mpd",
+import { GovernorMonitor } from "../ndn/GovernorMonitor";
+
+// =============================================================================
+// KONFIG
+// =============================================================================
+// Satu-satunya sumber video untuk semua mode (lewat plugin NDN -> NFD)
+const MANIFEST_URI = "ndn:/test/source-test/playlist.mpd";
+
+const STREAMING_CONFIG = {
+  bufferingGoal: 30, // = BUFFER_CAP_S model
+  rebufferingGoal: 5,
+  bufferBehind: 30,
 };
+
+const v6 = (mode) => (player, runId) =>
+  new NdnAbrV6(player, shakaNDN, { mode, runId });
+
+export const PLAYER_MODES = {
+  V42_A: {
+    label: "V42 · PPO murni",
+    transport: "ndn",
+    family: "v6",
+    create: v6("A"),
+  },
+  V42_B: {
+    label: "V42 · PPO + Gov",
+    transport: "ndn",
+    family: "v6",
+    create: v6("B"),
+  },
+  V42_C: {
+    label: "V42 · PPO + Reuse",
+    transport: "ndn",
+    family: "v6",
+    create: v6("C"),
+  },
+  V42_D: {
+    label: "V42 · Full (Gov + Reuse)",
+    transport: "ndn",
+    family: "v6",
+    create: v6("D"),
+  },
+  // Ablation tanpa RL: pengusul rate-based + governor V41c yang sama dengan mode B/D.
+  // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.
+  RATE: {
+    label: "Rate-based",
+    transport: "ndn",
+    family: "v6",
+    create: v6("R"),
+  },
+  RATE_GOV: {
+    label: "Rate-based + Gov",
+    transport: "ndn",
+    family: "v6",
+    create: v6("RG"),
+  },
+  BUFFER: {
+    label: "Buffer-based",
+    transport: "ndn",
+    family: "v6",
+    create: v6("BB"),
+  },
+  // ---- Di luar ablation ----
+  NDN_RL: {
+    label: "Legacy V39 (v4)",
+    transport: "ndn",
+    family: "v4",
+    create: (p) => new NdnAbrV4(p, shakaNDN),
+  },
+};
+
+// =============================================================================
+// STATE
+// =============================================================================
 const qoeMonitor = new QoEMonitor();
+const selectEl = document.getElementById("select-abr-mode");
 
-export default async function initPlayer(params) {
-  const videoContainerElement = document.querySelector("#video-container");
-  const videoElement = document.querySelector("video");
+let playerInstance = null;
+let videoEl = null;
+let currentAbr = null; // instance ABR milik run aktif
+let run = null; // { runId, modeKey, ... }
+let switching = false;
+
+// =============================================================================
+// INIT
+// =============================================================================
+export default async function initPlayer() {
+  const container = document.querySelector("#video-container");
+  videoEl = document.querySelector("video");
+
   const localPlayer = new shaka.Player();
-  const ui = new shaka.ui.Overlay(
-    localPlayer,
-    videoContainerElement,
-    videoElement,
-  );
+  const ui = new shaka.ui.Overlay(localPlayer, container, videoEl);
+  await localPlayer.attach(videoEl);
+  registerNetworkPlugins();
 
-  // videoContainerElement.style.pointerEvents = "none";
-  // videoContainerElement.style.filter = "grayscale(50%)"; // Indikator visual sedang loading
-  await localPlayer.attach(videoElement);
-  registerNetworkPluginNDN();
+  const player = ui.getControls().getPlayer();
+  player.configure({ streaming: STREAMING_CONFIG });
 
-  const controls = ui.getControls();
-  const player = controls.getPlayer();
-  const video = controls.getVideo();
+  wirePlayerEvents(player);
+  playerInstance = player;
 
-  videoElement.addEventListener("playing", () => {
-    qoeMonitor.hasStartedPlayback = true;
+  selectEl?.addEventListener("change", (e) => {
+    syncUrlMode(e.target.value);
+    startRun(e.target.value);
   });
-  player.configure({
-    streaming: {
-      bufferingGoal: 30, // Memberikan ruang 10 detik (dari detik 20 ke 30) untuk BBA stabil di max bitrate
-      rebufferingGoal: 5, // Menyesuaikan dengan RESERVOIR baru agar konsisten
-      bufferBehind: 30,
-    },
+  document
+    .getElementById("btn-download-run")
+    ?.addEventListener("click", () => downloadRun());
+
+  exposeDebugHandle();
+
+  // URL ?mode=V42_D -> langsung jalan (berguna untuk eksperimen otomatis)
+  const urlMode = new URLSearchParams(location.search).get("mode");
+  if (urlMode && PLAYER_MODES[urlMode]) {
+    if (selectEl) selectEl.value = urlMode;
+    startRun(urlMode);
+  }
+}
+
+/** Tulis ?mode=<KEY> ke URL tanpa reload; parameter lain (?shadow=, ?lifetime=) tetap. */
+function syncUrlMode(modeKey) {
+  if (!PLAYER_MODES[modeKey] || typeof history === "undefined") return;
+  const url = new URL(location.href);
+  if (url.searchParams.get("mode") === modeKey) return;
+  url.searchParams.set("mode", modeKey);
+  history.replaceState(null, "", url);
+}
+
+/** Hanya skema ndn: yang dipakai (jalur HTTP sudah dihapus). */
+function registerNetworkPlugins() {
+  shaka.net.NetworkingEngine.registerScheme("ndn", shakaNDN);
+}
+
+// =============================================================================
+// EVENT QoE
+// =============================================================================
+function wirePlayerEvents(player) {
+  // W4: QoE dimulai saat video BENAR-BENAR mulai main
+  videoEl.addEventListener("playing", () => {
+    if (!run || run.playbackStartedAt !== null) return;
+
+    run.playbackStartedAt = performance.now();
+    run.startupDelayMs = run.playbackStartedAt - run.loadStartedAt;
+
+    // bitrate awal = titik awal, bukan switch
+    const active = player.getVariantTracks().find((t) => t.active);
+    qoeMonitor.startPlayback(active?.bandwidth ?? 0);
+
+    console.log(
+      `[Player] ▶️ ${run.modeKey} mulai main | startup ${(run.startupDelayMs / 1000).toFixed(2)}s`,
+    );
   });
-  // --- LOGIKA INITIAL BUFFERING ---
 
-  const BUFFER_TARGET = 30; // Target awal dalam detik (bisa kamu sesuaikan)
-
-  // const checkBufferInterval = setInterval(() => {
-  //   const bufferedInfo = player.getBufferedInfo();
-
-  //   // Pastikan ada data buffer yang terdeteksi
-  //   if (bufferedInfo && bufferedInfo.total.length > 0) {
-  //     // Mengambil titik akhir buffer yang tersedia saat ini
-  //     const currentBufferedEnd = bufferedInfo.total[0].end;
-
-  //     console.log(
-  //       `Menunggu buffer: ${currentBufferedEnd.toFixed(2)}s / ${BUFFER_TARGET}s`,
-  //     );
-
-  //     if (currentBufferedEnd >= BUFFER_TARGET) {
-  //       console.log("Target tercapai! Membuka kontrol dan memutar video.");
-
-  //       // 2. Aktifkan kembali UI
-  //       videoContainerElement.style.pointerEvents = "auto";
-  //       videoContainerElement.style.filter = "none";
-
-  //       // 3. Putar video secara otomatis
-  //       videoElement.play();
-
-  //       // 4. MATIKAN INTERVAL (Cleanup)
-  //       // Ini memastikan pengecekan tidak berjalan lagi selama sesi ini
-  //       clearInterval(checkBufferInterval);
-  //     }
-  //   }
-  // }, 500); // Mengecek setiap 0.5 detik
+  // Sebelum playback, QoEMonitor hanya mencatat bitrate awal (tidak dihitung switch)
   player.addEventListener("adaptation", (event) => {
-    if (event.newTrack && event.newTrack.bandwidth) {
-      qoeMonitor.recordSwitch(event.newTrack.bandwidth);
-    }
+    const bw = event.newTrack?.bandwidth;
+    if (bw && run) qoeMonitor.recordSwitch(bw);
   });
-  player.addEventListener("buffering", (event) => {
-    // ❌ skip kalau belum mulai playback
-    if (!qoeMonitor.hasStartedPlayback) return;
 
+  player.addEventListener("buffering", (event) => {
+    if (!run) return;
     if (event.buffering) {
-      qoeMonitor.recordStallStart();
+      if (videoEl.seeking) return; // buffering karena seek bukan stall
+      qoeMonitor.recordStallStart(); // diabaikan sendiri kalau playback belum mulai
     } else {
       qoeMonitor.recordStallEnd();
     }
   });
-  playerInstance = player;
+
+  videoEl.addEventListener("ended", () => {
+    if (!run) return;
+    run.endedAt = performance.now();
+    qoeMonitor.markEnded();
+    setRunInfo(`${run.label} · ${run.runId} · selesai`);
+    console.log(
+      `[Player] ⏹️ ${run.modeKey} selesai. Export: window.ndnLab.downloadRun()`,
+    );
+  });
+
+  player.addEventListener("error", (event) => {
+    console.error("[Player] Shaka error:", event.detail);
+  });
 }
 
-function registerNetworkPluginNDN() {
-  if (shaka.net.HttpFetchPlugin.isSupported()) {
-    shaka.net.NetworkingEngine.registerScheme(
-      "http",
-      shaka.net.HttpFetchPlugin.parse,
-      shaka.net.NetworkingEngine.PluginPriority.PREFERRED,
-      /* progressSupport= */ true,
-    );
-    shaka.net.NetworkingEngine.registerScheme(
-      "https",
-      shaka.net.HttpFetchPlugin.parse,
-      shaka.net.NetworkingEngine.PluginPriority.PREFERRED,
-      /* progressSupport= */ true,
+// =============================================================================
+// RUN
+// =============================================================================
+async function startRun(modeKey) {
+  if (!modeKey) return;
+  const mode = PLAYER_MODES[modeKey];
+  if (!mode || !playerInstance) {
+    if (!mode) console.warn(`[Player] Mode "${modeKey}" tidak dikenal`);
+    return;
+  }
+  if (switching) return;
+  switching = true;
+  if (selectEl) selectEl.disabled = true;
+
+  try {
+    // W5: lepas run lama sepenuhnya sebelum memasang yang baru
+    await playerInstance.unload();
+    releaseCurrentAbr();
+    // RTT estimator & CWND baru tiap run -> semua mode mulai dari kondisi transport yang sama
+    shakaNDN.reset?.();
+
+    const runId = `${modeKey}-${Date.now().toString(36)}`;
+    run = {
+      runId,
+      modeKey,
+      label: mode.label,
+      transport: mode.transport,
+      family: mode.family,
+      manifest: MANIFEST_URI,
+      createdAt: new Date().toISOString(),
+      loadStartedAt: null,
+      playbackStartedAt: null,
+      startupDelayMs: null,
+      endedAt: null,
+    };
+
+    qoeMonitor.reset(); // jam QoE mulai lagi di `playing` pertama run ini
+    qoeMonitor.setRunId(runId);
+
+    playerInstance.configure({
+      abrFactory: () => {
+        releaseCurrentAbr(); // jaga-jaga kalau Shaka memanggil factory lebih dari sekali
+        currentAbr = mode.create(playerInstance, runId);
+        resetAbrPanels(currentAbr, runId);
+        return currentAbr;
+      },
+    });
+
+    setRunInfo(`${mode.label} · ${runId}`);
+    run.loadStartedAt = performance.now();
+    await playerInstance.load(run.manifest);
+    console.log(`[Player] 🎬 Run ${runId} | ${mode.label} | ${run.manifest}`);
+  } catch (error) {
+    console.error(`[Player] Gagal memulai ${modeKey}:`, error);
+    setRunInfo(`${mode.label} · gagal dimuat (lihat console)`);
+  } finally {
+    switching = false;
+    if (selectEl) {
+      selectEl.disabled = false;
+      if (run && selectEl.value !== run.modeKey) selectEl.value = run.modeKey; // tampilan = run aktif
+    }
+  }
+}
+
+function setRunInfo(text) {
+  const el = document.getElementById("run-info");
+  if (el) el.textContent = text;
+}
+
+function releaseCurrentAbr() {
+  if (!currentAbr) return;
+  try {
+    currentAbr.release?.();
+    // abr-ndnv4 tidak menutup socket-nya sendiri
+    if (currentAbr.bridgeSocket && currentAbr.bridgeSocket.readyState <= 1)
+      currentAbr.bridgeSocket.close();
+  } catch (err) {
+    console.warn("[Player] Gagal release ABR lama:", err);
+  }
+  currentAbr = null;
+}
+
+/** Instance monitor baru tidak membersihkan panel; bersihkan supaya angka run lama tidak terbawa. */
+function resetAbrPanels(abr, runId) {
+  abr.memoStats_?.reset?.();
+  abr.memoStats_?.setRunId?.(runId);
+  abr.latencyMonitor_?.reset?.();
+  abr.latencyMonitor_?.setRunId?.(runId);
+  abr.getAgreementMonitor?.()?.reset?.();
+
+  const gov = abr.getGovernorMonitor?.();
+  if (gov) {
+    gov.reset();
+    gov.setRunId(runId);
+  } else {
+    GovernorMonitor.showUnavailable(
+      "Not used in this mode",
+      "Modes A, C, R, BB and the legacy V39 player do not run the V42 governor.",
     );
   }
-  shaka.net.NetworkingEngine.registerScheme("ndn", shakaNDN);
 }
-// Fungsi untuk mengambil data detektif (State NDN)
-function getNDNMetrics(NdnPlugin) {
-  const internals = NdnPlugin.getInternals();
-  // 1. Mengambil RTT (dalam milidetik)
-  const rtt = internals.rtte.sRtt; // smoothed RTT
-  // 2. Mengambil CWND (jumlah paket)
-  // TcpCubic biasanya menyimpan cwnd di properti internalnya
-  const cwnd = internals.ca.cwnd;
-  cwndHistory.push(cwnd);
 
-  // Jaga agar history hanya menyimpan data 1 detik terakhir
-  // (misal jika updateMetrics dipanggil tiap 100ms, simpan 10 data)
-  if (cwndHistory.length > 10) cwndHistory.shift();
+// =============================================================================
+// EXPORT
+// =============================================================================
+export function getRunSummary() {
+  if (!run) return null;
+  const qoe = qoeMonitor.getSummary();
+  return {
+    run: { ...run },
+    qoe: {
+      ...qoe,
+      score: qoe.stats.qoeLinear,
+      startupDelayS:
+        run.startupDelayMs != null ? run.startupDelayMs / 1000 : null,
+    },
+    memo: currentAbr?.memoStats_?.getStats?.() ?? null,
+    latency: currentAbr?.latencyMonitor_?.getStats?.() ?? null,
+    transport: shakaNDN.getTransportStats?.() ?? null,
+    abr:
+      typeof currentAbr?.exportRun === "function"
+        ? currentAbr.exportRun()
+        : null,
+  };
+}
 
-  // Hitung rata-rata
-  const avgCwnd = cwndHistory.reduce((a, b) => a + b, 0) / cwndHistory.length;
+export function downloadRun() {
+  const summary = getRunSummary();
+  if (!summary) {
+    alert("Belum ada run yang berjalan.");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(summary, null, 1)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `run_${summary.run.runId}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
-  return { avgCwnd, rtt };
+function exposeDebugHandle() {
+  window.ndnLab = {
+    get player() {
+      return playerInstance;
+    },
+    get abr() {
+      return currentAbr;
+    },
+    get run() {
+      return run;
+    },
+    modes: Object.keys(PLAYER_MODES),
+    startRun,
+    getRunSummary,
+    downloadRun,
+  };
 }
 
 export async function loadVideo(manifestUri) {
@@ -137,53 +389,9 @@ export async function loadVideo(manifestUri) {
     console.warn("Player belum di-init");
     return;
   }
-
   try {
     await playerInstance.load(manifestUri);
-    console.log("Video loaded:", manifestUri);
   } catch (error) {
     console.error("Load error:", error);
   }
 }
-
-selectedLabel.addEventListener("change", async (e) => {
-  const value = e.target.value;
-  if (!value) return;
-
-  const url = videoMap[value];
-
-  // 1. Reset data QoE Monitor setiap kali user ganti pilihan
-  qoeMonitor.reset();
-
-  switch (value) {
-    case "NDN_RL":
-      playerInstance.configure({
-        abrFactory: () => new NDNABR(playerInstance, shakaNDN),
-      });
-      break;
-
-    case "Throughput-Based (HTTP)":
-      playerInstance.configure({
-        abrFactory: () => new SimpleAbrManager(),
-      });
-      break;
-    case "Buffer-Based (HTTP)":
-      // Contoh jika menggunakan class algoritma buffer buatanmu sendiri
-
-      playerInstance.configure({
-        abrFactory: () => new BufferBasedManager(),
-      });
-      break;
-  }
-
-  if (url) {
-    try {
-      await loadVideo(url);
-
-      // 2. Set flag playback agar buffering mulai tercatat di sesi baru
-      qoeMonitor.hasStartedPlayback = true;
-    } catch (error) {
-      console.error("Gagal memuat video:", error);
-    }
-  }
-});

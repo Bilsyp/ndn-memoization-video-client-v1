@@ -1,54 +1,85 @@
 import { connectToNetwork, connectToRouter } from "@ndn/autoconfig";
 import { H3Transport } from "@ndn/quic-transport";
 
+/**
+ * Koneksi ke jaringan NDN.
+ *
+ * W10: dulu connect() dipanggil sekali di file ini DAN sekali lagi oleh main.js -> dua face.
+ * Sekarang idempoten: panggilan kedua dst. memakai promise yang sama. Tidak ada auto-call.
+ * Status koneksi ditampilkan di badge #ndn-status-dot / #ndn-status-text kalau ada.
+ */
+
+const PREFERRED_ROUTER = "ws://10.10.10.1:9696/ws/";
+const FALLBACK_ROUTERS = ["suns.cs.ucla.edu", "vnetlab.gcom.di.uminho.pt"];
+
 /** @type {string|undefined} */
 export let remote;
 
-/**
- * Fungsi untuk menghubungkan ke jaringan NDN.
- * @param {boolean} preferManual - Jika true, akan mencoba ke router pilihan dulu.
- */
-export default async function connect(preferManual = true) {
-  // 1. Opsi A: Mencoba hubungkan ke Router Spesifik (Manual)
+/** @type {Promise<string>|null} */
+let connecting = null;
+
+function setStatus(state, text) {
+  if (typeof document === "undefined") return;
+  const dot = document.getElementById("ndn-status-dot");
+  const label = document.getElementById("ndn-status-text");
+  if (dot) {
+    dot.className =
+      "inline-block w-2 h-2 rounded-full " +
+      ({
+        connecting: "bg-amber-400 animate-pulse",
+        ok: "bg-emerald-500",
+        error: "bg-rose-500",
+      }[state] ?? "bg-gray-400");
+  }
+  if (label) label.textContent = text;
+}
+
+async function doConnect(preferManual) {
+  setStatus("connecting", "Menghubungkan…");
+
   if (preferManual) {
     try {
-      // const preferredRouter = "wss://node-1.ryvo.fun/ws/";
-      // const preferredRouter = "wss://node-1.ryvo.fun/ws/";
-      // const preferredRouter = "ws://192.168.1.110:9696/ws/";
-      const preferredRouter = "wss://first.ryvo.fun/ws/";
-
-      if (preferredRouter) {
-        const { face } = await connectToRouter(preferredRouter, {
-          H3Transport,
-          testConnection: false,
-        });
-        remote = face.toString();
-        console.log("Terhubung manual ke:", remote);
-        return;
-      }
+      const { face } = await connectToRouter(PREFERRED_ROUTER, {
+        H3Transport,
+        testConnection: false,
+      });
+      remote = face.toString();
+      console.log("[NDN] Terhubung manual ke:", remote);
+      setStatus("ok", remote);
+      return remote;
     } catch (err) {
-      console.warn(
-        "Gagal terhubung ke router manual, mencoba otomatis...",
-        err,
-      );
+      console.warn("[NDN] Gagal ke router manual, mencoba otomatis…", err);
     }
   }
 
-  // 2. Opsi B: Mencoba hubungkan ke Jaringan Global (Otomatis)
   try {
     const [face] = await connectToNetwork({
       H3Transport,
       preferH3: true,
-      // Daftar server cadangan jika pencarian otomatis gagal
-      fallback: ["suns.cs.ucla.edu", "vnetlab.gcom.di.uminho.pt"],
+      fallback: FALLBACK_ROUTERS,
       testConnectionTimeout: 6000,
     });
-
     remote = face.toString();
-    console.log("Terhubung otomatis ke:", remote);
+    console.log("[NDN] Terhubung otomatis ke:", remote);
+    setStatus("ok", remote);
+    return remote;
   } catch (err) {
-    console.error("Gagal terhubung ke jaringan NDN:", err);
+    console.error("[NDN] Gagal terhubung ke jaringan NDN:", err);
+    setStatus("error", "NDN tidak terhubung");
     throw new Error("Koneksi NDN gagal total.");
   }
 }
-connect();
+
+/**
+ * @param {boolean} preferManual coba router pilihan dulu
+ * @returns {Promise<string>} nama face
+ */
+export default function connect(preferManual = true) {
+  if (!connecting) {
+    connecting = doConnect(preferManual).catch((err) => {
+      connecting = null; // boleh dicoba lagi
+      throw err;
+    });
+  }
+  return connecting;
+}
