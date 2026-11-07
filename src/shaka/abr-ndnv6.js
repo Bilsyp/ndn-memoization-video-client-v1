@@ -178,7 +178,7 @@ const DEFAULT_MODE = "D";
 
 // Konfigurasi JS (tidak memengaruhi model)
 const DEFAULTS = Object.freeze({
-  wsUrl: "ws://192.168.1.13:5152/ws/",
+  wsUrl: "ws://10.10.10.4:5152/ws/",
   memoPrefix: "/ndn/memo",
   ndnMemoLifetimeMs: 100, // InterestLifetime lookup memo (bukan umur memo)
   aiMinIntervalMs: 1000, // jarak minimum antar request AI utama
