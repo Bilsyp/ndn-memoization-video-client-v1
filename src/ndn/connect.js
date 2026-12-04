@@ -9,7 +9,9 @@ import { H3Transport } from "@ndn/quic-transport";
  * Status koneksi ditampilkan di badge #ndn-status-dot / #ndn-status-text kalau ada.
  */
 
-const PREFERRED_ROUTER = "ws://10.10.10.3:9696/ws/";
+
+const PREFERRED_ROUTER = "ws://10.10.10.2:9696/ws/"; // Disesuaikan Ke Host Masing - Masing.
+
 const FALLBACK_ROUTERS = ["suns.cs.ucla.edu", "vnetlab.gcom.di.uminho.pt"];
 
 /** @type {string|undefined} */

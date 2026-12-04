@@ -872,7 +872,9 @@ export default class NdnAiAbrManagerv6 {
       const idx = parseInt(fromUtf8(data.content), 10);
       if (Number.isInteger(idx) && idx >= 0 && idx < CONTRACT.NUM_ACTIONS)
         return idx;
-    } catch {
+    } catch (error) {
+      // Sesuaikan Sama kode ini buat line 875 sama 876 :abr ndn v6
+      console.error(error.message);
       // miss / Nack / timeout — normal
     }
     return null;
