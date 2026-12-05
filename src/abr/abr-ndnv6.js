@@ -60,6 +60,7 @@ import { LatencyMonitor } from "../monitors/LatencyMonitor";
 import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 import { getEndpoint, wssWarning } from "../config/endpoints";
+import { abrV6Config } from "../config/settings";
 
 // =============================================================================
 // KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
@@ -181,6 +182,7 @@ const DEFAULT_MODE = "D";
 const DEFAULTS = Object.freeze({
   wsUrl: null, // null = ambil dari form/localStorage (src/config/endpoints.js); "" = belum diisi
   memoPrefix: "/ndn/memo",
+  memoMustBeFresh: true, // MustBeFresh di Interest lookup memo (F1)
   ndnMemoLifetimeMs: 100, // InterestLifetime lookup memo (bukan umur memo)
   aiMinIntervalMs: 1000, // jarak minimum antar request AI utama
   aiTimeoutMs: 2500, // bridge menjawab <= 2000ms (BRIDGE_BUDGET_MS)
@@ -510,7 +512,13 @@ export default class NdnAiAbrManagerv6 {
     };
     this.mode_.policy = this.mode_.policy ?? "ppo";
     if (this.mode_.policy !== "ppo") this.mode_.reuse = false; // heuristik: tidak ada keputusan model untuk di-reuse
-    this.cfg_ = { ...DEFAULTS, ...url.cfg, ...(options.config ?? {}) };
+    // Prioritas: options.config > URL (?shadow, ?lifetime) > panel Configuration > DEFAULTS
+    this.cfg_ = {
+      ...DEFAULTS,
+      ...abrV6Config(),
+      ...url.cfg,
+      ...(options.config ?? {}),
+    };
     this.cfg_.wsUrl ??= getEndpoint("bridge"); // dibaca per run, ikut tercatat di export JSON
     if (!this.mode_.reuse) this.mode_.shadow = false; // shadow hanya bermakna kalau ada reuse
     this.mode_.variant = this.mode_.reuse
@@ -861,13 +869,14 @@ export default class NdnAiAbrManagerv6 {
   /**
    * F1: MustBeFresh supaya Content Store NFD tidak menyajikan memo yang freshness-nya
    * sudah habis (sisa run sebelumnya / keputusan lama). Lifetime dipasang di Interest,
-   * karena opsi `lifetime` di consume() tidak dipakai.
+   * karena opsi `lifetime` di consume() tidak dipakai. Keduanya bisa diatur dari panel
+   * Configuration (cfg.memoMustBeFresh, cfg.ndnMemoLifetimeMs).
    */
   async _consumeMemo(memoName) {
     try {
       const interest = new Interest(
         memoName,
-        Interest.MustBeFresh,
+        ...(this.cfg_.memoMustBeFresh ? [Interest.MustBeFresh] : []),
         Interest.Lifetime(this.cfg_.ndnMemoLifetimeMs),
       );
       const data = await consume(interest, { retx: 0 });

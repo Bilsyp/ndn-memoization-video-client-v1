@@ -26,10 +26,21 @@ npm run build     # hasil di dist/
 npm run preview   # sajikan dist/ secara lokal
 ```
 
-## Router NDN dan AI bridge
+## Panel Configuration
 
-Alamat diatur dari form di header halaman dan disimpan di `localStorage` browser
-(`src/config/endpoints.js`). Tidak ada `.env`.
+Semua yang bisa diatur ada di satu panel **Configuration** di bawah judul halaman
+(`src/config/config-panel.js`). Panel terbuka otomatis kalau router belum diisi; saat
+tertutup, barisnya menampilkan ringkasan (router, bridge, memo, jumlah setelan yang diubah).
+Semua nilai disimpan di `localStorage` browser. Tidak ada `.env`.
+
+**Save & reload** memvalidasi semua kolom sekaligus (kolom yang salah ditandai merah dan
+tidak ada yang disimpan), lalu me-reload halaman. **Reset all** mengosongkan alamat, opsi
+testbed, dan semua setelan. Setelan yang beda dari default diberi label *changed*.
+
+### Router NDN dan AI bridge
+
+Key `localStorage`: `ndn.routerUrl`, `ndn.bridgeUrl`, `ndn.routerFallback`
+(`src/config/endpoints.js`).
 
 **Default keduanya kosong**: halaman tidak menyambung ke mana pun sampai alamat diisi
 sendiri, `ws://` atau `wss://`. Alamat lab lama hanya muncul sebagai contoh di placeholder.
@@ -43,8 +54,29 @@ sendiri, `ws://` atau `wss://`. Alamat lab lama hanya muncul sebagai contoh di p
 Tanpa centang testbed, router yang gagal dihubungi berhenti di badge merah
 "Router tidak bisa dihubungi"; tidak pernah pindah diam-diam ke testbed.
 
-**Save & reconnect** menyimpan lalu me-reload halaman; **Reset** mengosongkan kedua alamat
-dan mematikan opsi testbed.
+### Setelan eksperimen
+
+Key `localStorage`: `ndn.settings` (JSON, hanya nilai yang beda dari default;
+`src/config/settings.js`). Default = perilaku sebelum panel ini ada.
+
+| Grup | Setelan | Default | Dipakai di |
+|---|---|---|---|
+| Decision memo (C/D) | MustBeFresh pada Interest lookup memo | on | `abr-ndnv6` |
+| | Interest lifetime lookup memo | 100 ms (10–10000) | `abr-ndnv6` |
+| | Memo lifetime (umur keputusan yang di-publish bridge) | kosong = default bridge 5 s (0,5–600 s) | dikirim ke bridge |
+| | Shadow rate | 1 (0–1) | `abr-ndnv6` |
+| Video segments | MustBeFresh pada Interest segmen | off | `shaka-ndn-plugin` |
+| | Interest lifetime setelah RTO (lifetime = RTO + nilai ini) | 1000 ms (50–30000) | `shaka-ndn-plugin` |
+| | Retransmisi per segmen | 4 (0–30) | `shaka-ndn-plugin` |
+| | Request paralel | 4 (1–16) | `shaka-ndn-plugin` |
+| AI bridge timing (A–D) | AI timeout | 2500 ms (100–10000) | `abr-ndnv6` |
+| | Jarak minimum antar request AI | 1000 ms (0–10000) | `abr-ndnv6` |
+
+Interest metadata video (RDR) selalu memakai MustBeFresh sesuai protokolnya; opsi
+MustBeFresh video hanya berlaku untuk segmen.
+
+Prioritas nilai: parameter URL (`?shadow=`, `?lifetime=`) > setelan panel > default.
+Parameter URL sengaja menang supaya run otomatis tetap reproducible.
 
 ### `ws://` vs `wss://`
 
@@ -85,7 +117,9 @@ Parameter URL:
 
 ## Data hasil run
 
-- **Export run as JSON** — ringkasan run (mode, konfigurasi termasuk alamat bridge, log keputusan).
+- **Export run as JSON** — ringkasan run: mode, snapshot panel Configuration saat run dimulai
+  (`run.settings`, `run.endpoints`), konfigurasi ABR efektif (`abr.meta.config`), opsi transport
+  video (`transport.options`), dan log keputusan.
 - **Download CSV** di tiap panel — data mentah per monitor (reuse, latency, agreement, governor, QoE).
 - Console: `window.ndnLab` (`startRun(key)`, `getRunSummary()`, `downloadRun()`, `player`, `abr`, `run`).
 
@@ -96,7 +130,9 @@ src/
 ├── main.js                  # entry: form endpoint → koneksi NDN → player
 ├── style.css
 ├── config/
-│   └── endpoints.js         # alamat router & bridge (localStorage) + form header
+│   ├── config-panel.js      # panel Configuration (UI, validasi, simpan/reset)
+│   ├── endpoints.js         # alamat router & bridge + opsi testbed (localStorage)
+│   └── settings.js          # skema setelan eksperimen + default (localStorage)
 ├── ndn/                     # transport NDN
 │   ├── connect.js           # koneksi ke router (manual → autoconfig)
 │   ├── shaka-ndn-plugin.js  # scheme plugin ndn: untuk Shaka (RDR + segmented fetch)

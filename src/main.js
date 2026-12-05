@@ -1,10 +1,10 @@
 import "./style.css";
 import { Connection } from "./ndn";
-import { initEndpointForm } from "./config/endpoints";
+import { initConfigPanel } from "./config/config-panel";
 import { mediaPlayer } from "./player";
 
-// Form router/bridge dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
-initEndpointForm();
+// Panel Configuration (router/bridge/setelan) dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
+initConfigPanel();
 
 // NDN gagal tidak boleh menghentikan halaman: player + form tetap dipasang supaya
 // alamat router bisa dibetulkan. Video (ndn:/...) baru bisa dimuat setelah tersambung.
