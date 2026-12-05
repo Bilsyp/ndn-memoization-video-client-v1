@@ -25,6 +25,11 @@ export let remote;
 /** @type {Promise<string|null>|null} */
 let connecting = null;
 
+/** @returns {boolean} true kalau sudah ada face NDN (router manual atau testbed). */
+export function isConnected() {
+  return Boolean(remote);
+}
+
 // =============================================================================
 // Status badge
 // =============================================================================
