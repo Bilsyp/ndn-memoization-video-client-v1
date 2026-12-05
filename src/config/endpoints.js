@@ -1,5 +1,5 @@
 /**
- * Alamat endpoint yang bisa diganti dari UI dan disimpan di localStorage.
+ * Alamat endpoint yang bisa diganti dari panel Configuration dan disimpan di localStorage.
  *
  *   router  router NDN lokal (src/ndn/connect.js)
  *   bridge  AI bridge / inference (abr-ndnv6.js)
@@ -9,8 +9,8 @@
  * Testbed publik (FALLBACK_ROUTERS di connect.js) hanya dipakai kalau checkbox
  * #router-fallback dicentang (getRouterFallback), default mati.
  *
- * Kalau key belum ada di localStorage, dipakai `fallback` (""). Form #endpoint-form di header
- * menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
+ * Kalau key belum ada di localStorage, dipakai `fallback` (""). Panel Configuration
+ * (src/config/config-panel.js) menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
  * dibuang dan run berikutnya bersih di alamat yang baru.
  *
  * Di halaman HTTPS, wss:// dianjurkan: browser biasanya memblokir ws:// ke host selain
@@ -151,117 +151,4 @@ export function setEndpoint(name, url) {
 
 export function resetEndpoint(name) {
   storage()?.removeItem(spec(name).key);
-}
-
-// =============================================================================
-// Form di header
-// =============================================================================
-
-const STATUS_TEXT = {
-  router: (saved, url) =>
-    url
-      ? "Saved in this browser."
-      : getRouterFallback()
-        ? "Not set: using the public testbed."
-        : "Not set: no NDN connection until you enter a router.",
-  bridge: (saved, url) =>
-    url ? "Saved in this browser." : "Not set: PPO modes (A–D) need a bridge.",
-};
-
-/**
- * Hubungkan #endpoint-form ke localStorage. Dipanggil SEBELUM koneksi NDN supaya
- * form tetap bisa dipakai walau koneksi menggantung / gagal.
- * Elemen per endpoint: #{name}-input dan #{name}-hint.
- */
-export function initEndpointForm() {
-  if (typeof document === "undefined") return;
-  const form = document.getElementById("endpoint-form");
-  if (!form) return;
-  const resetBtn = document.getElementById("endpoint-reset");
-  const fallbackBox = /** @type {HTMLInputElement|null} */ (
-    document.getElementById("router-fallback")
-  );
-  if (fallbackBox) fallbackBox.checked = getRouterFallback();
-  const canStore = storage() !== null;
-
-  const fields = Object.keys(ENDPOINTS)
-    .map((name) => ({
-      name,
-      input: document.getElementById(`${name}-input`),
-      hint: document.getElementById(`${name}-hint`),
-    }))
-    .filter((f) => f.input);
-
-  /** @param {"info"|"warn"|"error"} level */
-  const showHint = (f, text, level = "info") => {
-    if (!f.hint) return;
-    f.hint.textContent = text;
-    f.hint.classList.toggle("text-rose-600", level === "error");
-    f.hint.classList.toggle("text-amber-700", level === "warn");
-    f.hint.classList.toggle("text-[var(--muted)]", level === "info");
-  };
-
-  for (const f of fields) {
-    const url = getEndpoint(f.name);
-    f.input.value = url;
-    // Contoh alamat lab lama hanya sebagai placeholder; di HTTPS contohnya wss://
-    const example = ENDPOINTS[f.name].example;
-    f.input.placeholder = `e.g. ${isSecurePage() ? example.replace(/^ws:/, "wss:") : example}`;
-    const warn = wssWarning(url);
-    if (!canStore) {
-      showHint(f, "localStorage is unavailable, so this will not be saved.", "error");
-    } else if (warn) {
-      // ws:// tetap dipakai, tapi beri tahu kenapa mungkin gagal di halaman HTTPS
-      showHint(f, `${STATUS_TEXT[f.name](isEndpointSaved(f.name), url)} ${warn}`, "warn");
-    } else {
-      showHint(f, STATUS_TEXT[f.name](isEndpointSaved(f.name), url));
-    }
-    f.input.addEventListener("input", () =>
-      f.input.removeAttribute("aria-invalid"),
-    );
-  }
-
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    // Validasi semua dulu; simpan hanya kalau semuanya valid
-    const results = fields.map((f) => ({
-      f,
-      res: normalizeEndpoint(f.name, f.input.value),
-    }));
-    let firstBad = null;
-    for (const { f, res } of results) {
-      if (res.ok) {
-        f.input.removeAttribute("aria-invalid");
-        // hapus pesan error lama kalau kolom ini sudah benar; ws:// di HTTPS tetap diberi peringatan
-        const warn = wssWarning(res.url);
-        showHint(f, warn ?? "OK.", warn ? "warn" : "info");
-      } else {
-        f.input.setAttribute("aria-invalid", "true");
-        showHint(f, res.error, "error");
-        firstBad ??= f.input;
-      }
-    }
-    if (firstBad) {
-      firstBad.focus();
-      return;
-    }
-    if (fallbackBox) setRouterFallback(fallbackBox.checked);
-    for (const { f, res } of results) {
-      // Nilai default yang tidak diubah tidak ditulis, supaya default di kode tetap berlaku
-      const untouchedDefault =
-        !isEndpointSaved(f.name) && res.url === ENDPOINTS[f.name].fallback;
-      if (!untouchedDefault) setEndpoint(f.name, res.url);
-      showHint(f, "Saved. Reloading…");
-    }
-    location.reload();
-  });
-
-  resetBtn?.addEventListener("click", () => {
-    for (const f of fields) {
-      resetEndpoint(f.name);
-      showHint(f, "Cleared. Reloading…");
-    }
-    setRouterFallback(false);
-    location.reload();
-  });
 }

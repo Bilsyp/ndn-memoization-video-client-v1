@@ -20,8 +20,8 @@ import { fetch, RttEstimator, TcpCubic } from "@ndn/segmented-object";
 import hirestime from "hirestime";
 import PQueue from "p-queue";
 import shaka from "shaka-player/dist/shaka-player.ui";
+import { videoFetchConfig } from "../config/settings";
 
-const QUEUE_CONCURRENCY = 4;
 const STATS_MAX = 2000;
 
 /** @type {Array<[Name, FwHint]>} */
@@ -67,7 +67,10 @@ const REQUEST_TYPE_NAME = {
 
 class VideoFetcher {
   constructor() {
-    this.queue = new PQueue({ concurrency: QUEUE_CONCURRENCY });
+    // Dibaca dari panel Configuration tiap reset() (awal run): concurrency, retxLimit,
+    // lifetimeAfterRto, mustBeFresh. Default = nilai lama (4, 4, 1000 ms, mati).
+    this.opts = videoFetchConfig();
+    this.queue = new PQueue({ concurrency: this.opts.concurrency });
     this.rtte = new RttEstimator({ maxRto: 10000 });
     this.ca = new TcpCubic({ c: 0.1 });
     this.stats = []; // ring buffer per request
@@ -97,6 +100,9 @@ class FileFetcher {
   async retrieve(queueWaitMs) {
     const modifyInterest = findFwHint(this.name);
     const { signal } = this.abort;
+    const { mustBeFresh, lifetimeAfterRto, retxLimit } = this.vf.opts;
+    // Metadata (RDR) selalu MustBeFresh menurut protokolnya; opsi ini hanya untuk segmen.
+    const segModify = mustBeFresh ? { ...(modifyInterest ?? {}), mustBeFresh: true } : modifyInterest;
 
     const t0 = getNow();
     const metadata = await retrieveMetadata(this.name, FileMetadata, {
@@ -109,9 +115,10 @@ class FileFetcher {
     const payload = await fetch(metadata.name, {
       rtte: this.vf.rtte,
       ca: this.vf.ca,
-      retxLimit: 4,
+      retxLimit,
+      lifetimeAfterRto,
       estimatedFinalSegNum: metadata.lastSeg,
-      modifyInterest,
+      modifyInterest: segModify,
       signal,
     });
     const t2 = getNow();
@@ -216,6 +223,7 @@ NdnPlugin.getTransportStats = () => {
   const mean = (arr) =>
     arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
   return {
+    options: { ...vf.opts }, // setelan transport video yang dipakai run ini
     requests: vf.stats.length,
     segments: seg.length,
     bytes: vf.stats.reduce((a, s) => a + s.bytes, 0),

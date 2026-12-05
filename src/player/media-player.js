@@ -34,6 +34,8 @@
 import shaka from "shaka-player/dist/shaka-player.ui";
 import "shaka-player/dist/controls.css";
 import { shakaNDN } from "../ndn";
+import { getEndpoint, getRouterFallback } from "../config/endpoints";
+import { getSettings } from "../config/settings";
 import NdnAbrV4 from "../abr/abr-ndnv4.js";
 import NdnAbrV6 from "../abr/abr-ndnv6.js";
 import { QoEMonitor } from "../monitors/QoEMonitor";
@@ -250,6 +252,13 @@ async function startRun(modeKey) {
       transport: mode.transport,
       family: mode.family,
       manifest: MANIFEST_URI,
+      // Snapshot konfigurasi saat run dimulai (panel Configuration), untuk export
+      settings: getSettings(),
+      endpoints: {
+        router: getEndpoint("router"),
+        bridge: getEndpoint("bridge"),
+        routerFallback: getRouterFallback(),
+      },
       createdAt: new Date().toISOString(),
       loadStartedAt: null,
       playbackStartedAt: null,
