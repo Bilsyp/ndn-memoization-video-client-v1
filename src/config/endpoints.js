@@ -7,6 +7,11 @@
  * Kalau key belum ada di localStorage, dipakai `fallback`. Form #endpoint-form di header
  * menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
  * dibuang dan run berikutnya bersih di alamat yang baru.
+ *
+ * Di halaman HTTPS, wss:// dianjurkan: browser biasanya memblokir ws:// ke host selain
+ * loopback (mixed content). ws:// TETAP boleh disimpan dan tetap dicoba (kebutuhan lab
+ * lokal, atau situs yang "Insecure content"-nya diizinkan), tapi form memberi peringatan
+ * kuning + saran versi wss://. Lihat wssWarning().
  */
 
 export const ENDPOINTS = Object.freeze({
@@ -36,6 +41,39 @@ function spec(name) {
   const s = ENDPOINTS[name];
   if (!s) throw new Error(`Endpoint tidak dikenal: ${name}`);
   return s;
+}
+
+// =============================================================================
+// Mixed content: di halaman HTTPS, ws:// (kecuali ke loopback) biasanya diblokir browser
+// =============================================================================
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** true kalau halaman ini dibuka lewat HTTPS (mis. Vercel). */
+export function isSecurePage() {
+  return typeof location !== "undefined" && location.protocol === "https:";
+}
+
+/**
+ * Peringatan kalau URL ini ws:// di halaman HTTPS (kemungkinan besar diblokir browser,
+ * kecuali ke localhost / 127.0.0.1 / [::1] atau "Insecure content" diizinkan untuk situs
+ * ini). null kalau tidak perlu peringatan. Tidak pernah menolak URL.
+ * @param {string} url
+ * @returns {string|null}
+ */
+export function wssWarning(url) {
+  if (!url || !isSecurePage()) return null;
+  let uri;
+  try {
+    uri = new URL(url);
+  } catch {
+    return null;
+  }
+  if (uri.protocol !== "ws:") return null;
+  if (LOOPBACK_HOSTS.has(uri.hostname) || uri.hostname.endsWith(".localhost"))
+    return null;
+  uri.protocol = "wss:";
+  return `HTTPS page: the browser will likely block ws:// here unless insecure content is allowed for this site. Prefer wss://, e.g. ${uri.toString()}`;
 }
 
 /** @param {"router"|"bridge"} name @returns {string} */
@@ -128,11 +166,13 @@ export function initEndpointForm() {
     }))
     .filter((f) => f.input);
 
-  const showHint = (f, text, isError = false) => {
+  /** @param {"info"|"warn"|"error"} level */
+  const showHint = (f, text, level = "info") => {
     if (!f.hint) return;
     f.hint.textContent = text;
-    f.hint.classList.toggle("text-rose-600", isError);
-    f.hint.classList.toggle("text-[var(--muted)]", !isError);
+    f.hint.classList.toggle("text-rose-600", level === "error");
+    f.hint.classList.toggle("text-amber-700", level === "warn");
+    f.hint.classList.toggle("text-[var(--muted)]", level === "info");
   };
 
   for (const f of fields) {
@@ -140,14 +180,18 @@ export function initEndpointForm() {
     f.input.value = url;
     f.input.placeholder = ENDPOINTS[f.name].allowEmpty
       ? "empty = auto-discover"
-      : ENDPOINTS[f.name].fallback;
-    showHint(
-      f,
-      canStore
-        ? STATUS_TEXT[f.name](isEndpointSaved(f.name), url)
-        : "localStorage is unavailable, so this will not be saved.",
-      !canStore,
-    );
+      : isSecurePage()
+        ? "wss://host:port/ws/"
+        : ENDPOINTS[f.name].fallback;
+    const warn = wssWarning(url);
+    if (!canStore) {
+      showHint(f, "localStorage is unavailable, so this will not be saved.", "error");
+    } else if (warn) {
+      // ws:// tetap dipakai, tapi beri tahu kenapa mungkin gagal di halaman HTTPS
+      showHint(f, `${STATUS_TEXT[f.name](isEndpointSaved(f.name), url)} ${warn}`, "warn");
+    } else {
+      showHint(f, STATUS_TEXT[f.name](isEndpointSaved(f.name), url));
+    }
     f.input.addEventListener("input", () =>
       f.input.removeAttribute("aria-invalid"),
     );
@@ -164,9 +208,12 @@ export function initEndpointForm() {
     for (const { f, res } of results) {
       if (res.ok) {
         f.input.removeAttribute("aria-invalid");
+        // hapus pesan error lama kalau kolom ini sudah benar; ws:// di HTTPS tetap diberi peringatan
+        const warn = wssWarning(res.url);
+        showHint(f, warn ?? "OK.", warn ? "warn" : "info");
       } else {
         f.input.setAttribute("aria-invalid", "true");
-        showHint(f, res.error, true);
+        showHint(f, res.error, "error");
         firstBad ??= f.input;
       }
     }

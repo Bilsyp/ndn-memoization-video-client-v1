@@ -6,12 +6,13 @@ import { mediaPlayer } from "./player";
 // Form router/bridge dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
 initEndpointForm();
 
-// NDN gagal tidak boleh menghentikan player: baseline HTTP tetap harus bisa jalan
+// NDN gagal tidak boleh menghentikan halaman: player + form tetap dipasang supaya
+// alamat router bisa dibetulkan. Video (ndn:/...) baru bisa dimuat setelah tersambung.
 try {
   await Connection();
 } catch (err) {
   console.error(
-    "[Main] NDN tidak terhubung, hanya mode HTTP yang bisa dipakai.",
+    "[Main] NDN tidak terhubung; video tidak bisa dimuat sampai router tersambung.",
     err,
   );
 }

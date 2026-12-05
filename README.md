@@ -38,10 +38,25 @@ Alamat diatur dari form di header halaman dan disimpan di `localStorage` browser
 
 **Save & reconnect** menyimpan lalu me-reload halaman; **Reset** kembali ke default.
 
-> Halaman yang dibuka lewat **HTTPS** (mis. Vercel) tidak boleh membuka `ws://` (mixed
-> content). Pakai `wss://` untuk router dan bridge, atau jalankan lewat `npm run dev`
-> (`http://localhost`). Badge status di kanan atas menunjukkan router yang benar-benar
-> dipakai; kalau tertulis `(auto)`, client tersambung ke testbed, bukan router lab.
+### `ws://` vs `wss://`
+
+`ws://` tetap boleh dipakai (mis. lab lokal lewat `npm run dev` di `http://localhost`).
+Untuk halaman **HTTPS** (mis. Vercel), `wss://` sangat dianjurkan: browser biasanya
+memblokir `ws://` dari halaman HTTPS (*mixed content*), kecuali ke `localhost` /
+`127.0.0.1` atau kalau "Insecure content" diizinkan untuk situs itu.
+
+Di halaman HTTPS, alamat `ws://`:
+
+- tetap bisa disimpan dan tetap dicoba, tapi kolomnya diberi **peringatan kuning** berisi
+  saran versi `wss://`-nya;
+- kalau ditolak browser: router jatuh ke autoconfig (badge menampilkan `(auto)`), bridge
+  tidak tersambung dan keputusan mode PPO memakai jalur fallback. Run tidak gagal.
+
+Untuk `wss://`, nama host di alamat harus cocok dengan sertifikat server, dan sertifikatnya
+harus dipercaya browser.
+
+Badge status di kanan atas menunjukkan router yang benar-benar dipakai; kalau tertulis
+`(auto)`, client tersambung ke testbed, bukan router lab.
 
 ## Mode eksperimen
 
