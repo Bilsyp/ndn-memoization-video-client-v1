@@ -1,72 +1,29 @@
-/*! @license
- * Shaka Player
- * Copyright 2016 Google LLC
- * SPDX-License-Identifier: Apache-2.0
- */
-
-// goog.provide('shaka.abr.Ewma');
-
-// goog.require('goog.asserts');
-
-/**
- * @summary
- * This class computes an exponentially-weighted moving average.
- */
-export const Ewma = class {
-  /**
-   * @param {number} halfLife The quantity of prior samples (by weight) used
-   *   when creating a new estimate.  Those prior samples make up half of the
-   *   new estimate.
-   */
-  constructor(halfLife) {
-    /** @private {number} */
-    this.logHalf_ = Math.log(0.5);
-
-    /**
-     * Larger values of alpha expire historical data more slowly.
-     * @private {number}
-     */
-    this.alpha_ = Math.exp(this.logHalf_ / halfLife);
-
-    /** @private {number} */
-    this.estimate_ = 0;
-
-    /** @private {number} */
-    this.totalWeight_ = 0;
+export default class EWMA {
+  constructor(halfLife = 5) {
+    // halfLife = seberapa cepat data lama "dilupakan"
+    // makin kecil = makin cepat lupa data lama (reaktif)
+    // makin besar = data lama masih berpengaruh (stabil)
+    this.alpha = Math.exp(Math.log(0.5) / halfLife);
+    this.estimate = 0;
+    this.totalWeight = 0;
   }
 
-  /**
-   * Update the alpha with a new halfLife value.
-   *
-   * @param {number} halfLife The quantity of prior samples (by weight) used
-   *   when creating a new estimate.  Those prior samples make up half of the
-   *   new estimate.
-   */
-  updateAlpha(halfLife) {
-    this.alpha_ = Math.exp(this.logHalf_ / halfLife);
-  }
-
-  /**
-   * Takes a sample.
-   *
-   * @param {number} weight
-   * @param {number} value
-   */
-  sample(weight, value) {
-    const adjAlpha = Math.pow(this.alpha_, weight);
-    const newEstimate = value * (1 - adjAlpha) + adjAlpha * this.estimate_;
+  // Masukkan sample baru
+  // weight = durasi download (detik), value = throughput (bps)
+  addSample(weight, value) {
+    const adjAlpha = Math.pow(this.alpha, weight);
+    const newEstimate = value * (1 - adjAlpha) + adjAlpha * this.estimate;
 
     if (!isNaN(newEstimate)) {
-      this.estimate_ = newEstimate;
-      this.totalWeight_ += weight;
+      this.estimate = newEstimate;
+      this.totalWeight += weight;
     }
   }
 
-  /**
-   * @return {number}
-   */
+  // Ambil hasil estimasi saat ini
   getEstimate() {
-    const zeroFactor = 1 - Math.pow(this.alpha_, this.totalWeight_);
-    return this.estimate_ / zeroFactor;
+    // zeroFactor untuk koreksi bias di awal (saat data masih sedikit)
+    const zeroFactor = 1 - Math.pow(this.alpha, this.totalWeight);
+    return this.estimate / zeroFactor;
   }
-};
+}

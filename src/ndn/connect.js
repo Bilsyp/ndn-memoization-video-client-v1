@@ -1,5 +1,6 @@
 import { connectToNetwork, connectToRouter } from "@ndn/autoconfig";
 import { H3Transport } from "@ndn/quic-transport";
+import { getEndpoint } from "../config/endpoints";
 
 /**
  * Koneksi ke jaringan NDN.
@@ -7,10 +8,13 @@ import { H3Transport } from "@ndn/quic-transport";
  * W10: dulu connect() dipanggil sekali di file ini DAN sekali lagi oleh main.js -> dua face.
  * Sekarang idempoten: panggilan kedua dst. memakai promise yang sama. Tidak ada auto-call.
  * Status koneksi ditampilkan di badge #ndn-status-dot / #ndn-status-text kalau ada.
+ *
+ * Router lokal tidak lagi hardcode: URL-nya diketik di form header dan disimpan di
+ * localStorage (lihat src/config/endpoints.js, endpoint "router"). Kalau diisi kosong, router
+ * manual dilewati dan langsung autoconfig (FALLBACK_ROUTERS).
  */
 
-
-const PREFERRED_ROUTER = "ws://10.10.10.2:9696/ws/"; // Disesuaikan Ke Host Masing - Masing.
+const CONNECT_TIMEOUT_MS = 6000;
 
 const FALLBACK_ROUTERS = ["suns.cs.ucla.edu", "vnetlab.gcom.di.uminho.pt"];
 
@@ -19,6 +23,10 @@ export let remote;
 
 /** @type {Promise<string>|null} */
 let connecting = null;
+
+// =============================================================================
+// Status badge
+// =============================================================================
 
 function setStatus(state, text) {
   if (typeof document === "undefined") return;
@@ -36,21 +44,27 @@ function setStatus(state, text) {
   if (label) label.textContent = text;
 }
 
+// =============================================================================
+// Koneksi
+// =============================================================================
+
 async function doConnect(preferManual) {
+  const router = getEndpoint("router");
   setStatus("connecting", "Menghubungkan…");
 
-  if (preferManual) {
+  if (preferManual && router) {
     try {
-      const { face } = await connectToRouter(PREFERRED_ROUTER, {
+      const { face } = await connectToRouter(router, {
         H3Transport,
+        connectTimeout: CONNECT_TIMEOUT_MS,
         testConnection: false,
       });
       remote = face.toString();
-      console.log("[NDN] Terhubung manual ke:", remote);
+      console.log("[NDN] Terhubung manual ke:", router, "->", remote);
       setStatus("ok", remote);
       return remote;
     } catch (err) {
-      console.warn("[NDN] Gagal ke router manual, mencoba otomatis…", err);
+      console.warn(`[NDN] Gagal ke router ${router}, mencoba otomatis…`, err);
     }
   }
 
@@ -59,11 +73,11 @@ async function doConnect(preferManual) {
       H3Transport,
       preferH3: true,
       fallback: FALLBACK_ROUTERS,
-      testConnectionTimeout: 6000,
+      testConnectionTimeout: CONNECT_TIMEOUT_MS,
     });
     remote = face.toString();
     console.log("[NDN] Terhubung otomatis ke:", remote);
-    setStatus("ok", remote);
+    setStatus("ok", `${remote} (auto)`);
     return remote;
   } catch (err) {
     console.error("[NDN] Gagal terhubung ke jaringan NDN:", err);
@@ -73,7 +87,7 @@ async function doConnect(preferManual) {
 }
 
 /**
- * @param {boolean} preferManual coba router pilihan dulu
+ * @param {boolean} preferManual coba router pilihan (localStorage / default) dulu
  * @returns {Promise<string>} nama face
  */
 export default function connect(preferManual = true) {

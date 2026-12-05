@@ -1,5 +1,5 @@
 {
-  "name": "project-2minngu",
+  "name": "ndn-memoization-video-client",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ndn/autoconfig": "^0.0.20250307",
+    "@ndn/endpoint": "^0.0.20250307",
     "@ndn/fileserver": "^0.0.20250307",
     "@ndn/packet": "^0.0.20250307",
     "@ndn/quic-transport": "^0.0.20250307",
