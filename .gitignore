@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Env lokal (tidak ada variabel env yang dipakai kode saat ini)
+.env
+.env.*
+!.env.example
