@@ -54,6 +54,24 @@ sendiri, `ws://` atau `wss://`. Alamat lab lama hanya muncul sebagai contoh di p
 Tanpa centang testbed, router yang gagal dihubungi berhenti di badge merah
 "Router tidak bisa dihubungi"; tidak pernah pindah diam-diam ke testbed.
 
+### Status di header
+
+Kanan atas ada dua badge:
+
+- **Router**: face NDN yang benar-benar dipakai (`(testbed)` kalau lewat testbed publik).
+- **Bridge**: dicek sekali saat halaman dibuka (WebSocket singkat + `MODELS_REQUEST`), lalu
+  mengikuti socket bridge milik run PPO (A–D). Arahkan kursor ke badge untuk melihat alamat
+  dan daftar model.
+
+| Badge Bridge | Arti |
+|---|---|
+| Bridge belum diisi (abu-abu) | Alamat bridge kosong |
+| Bridge tersambung · N model (hijau) | Bridge hidup dan menjangkau inference server |
+| …server AI belum terjangkau (kuning) | Bridge hidup tapi daftar model kosong (ndn-rl mati / `AI_SERVER_URL` salah) |
+| …model X tidak dimuat (kuning) | Model yang dibutuhkan run aktif tidak ada di inference server |
+| Bridge tidak bisa dihubungi / tidak menjawab / ws:// diblokir di HTTPS (merah) | Koneksi gagal, tidak ada balasan dalam 5 s, atau mixed content |
+| Bridge terputus (merah) | Socket run aktif tertutup dari sisi bridge |
+
 ### Setelan eksperimen
 
 Key `localStorage`: `ndn.settings` (JSON, hanya nilai yang beda dari default;
@@ -136,6 +154,8 @@ Parameter URL:
 src/
 ├── main.js                  # entry: form endpoint → koneksi NDN → player
 ├── style.css
+├── bridge/
+│   └── status.js            # badge Bridge di header: cek saat load + status socket run
 ├── config/
 │   ├── config-panel.js      # panel Configuration (UI, validasi, simpan/reset)
 │   ├── endpoints.js         # alamat router & bridge + opsi testbed (localStorage)
