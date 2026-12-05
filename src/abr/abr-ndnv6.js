@@ -61,6 +61,14 @@ import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 import { getEndpoint, wssWarning } from "../config/endpoints";
 import { abrV6Config } from "../config/settings";
+import {
+  bridgeClosed,
+  bridgeConnecting,
+  bridgeError,
+  bridgeModels,
+  bridgeOpened,
+  setBridgeStatus,
+} from "../bridge/status";
 
 // =============================================================================
 // KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
@@ -599,6 +607,7 @@ export default class NdnAiAbrManagerv6 {
     this._clearMainWait();
   }
   release() {
+    this.released_ = true; // penutupan socket di bawah disengaja: jangan tampilkan "terputus"
     this.stop();
     this.player_
       .getMediaElement?.()
@@ -1084,9 +1093,13 @@ export default class NdnAiAbrManagerv6 {
     if (!this.cfg_.wsUrl) {
       // Bridge belum diisi di form: tanpa socket, _send() gagal dan keputusan jatuh ke fallback.
       console.warn("[ABR-v6] AI Bridge belum diisi; mode PPO memakai keputusan fallback.");
+      setBridgeStatus("idle", "Bridge belum diisi", "Mode A–D memakai keputusan fallback tanpa bridge.");
       this.bridgeSocket_ = null;
       return;
     }
+    const url = this.cfg_.wsUrl;
+    let errored = false;
+    bridgeConnecting(url);
     // Halaman HTTPS + bridge ws:// -> kemungkinan diblokir browser, tapi tetap dicoba.
     const warn = wssWarning(this.cfg_.wsUrl);
     if (warn) console.warn(`[ABR-v6] AI Bridge ${this.cfg_.wsUrl}: ${warn}`);
@@ -1096,16 +1109,23 @@ export default class NdnAiAbrManagerv6 {
       // Sebagian browser melempar SecurityError langsung untuk ws:// di HTTPS. Tanpa socket,
       // _send() gagal dan keputusan jatuh ke jalur fallback (sama seperti bridge mati).
       console.error(`[ABR-v6] ❌ AI Bridge ${this.cfg_.wsUrl} gagal dibuka:`, err);
+      bridgeError(url, err);
       this.bridgeSocket_ = null;
       return;
     }
     this.bridgeSocket_.onopen = () => {
       console.log("[ABR-v6] ✅ Connected to AI Bridge");
+      if (!this.released_) bridgeOpened(url);
       this._send({ type: "MODELS_REQUEST" });
     };
-    this.bridgeSocket_.onerror = (err) =>
+    this.bridgeSocket_.onerror = (err) => {
       console.error("[ABR-v6] ❌ WebSocket error:", err);
+      errored = true;
+      if (!this.released_) bridgeError(url, err);
+    };
     this.bridgeSocket_.onclose = () => {
+      // Error sebelumnya sudah ditampilkan; penutupan karena ganti mode bukan masalah
+      if (!this.released_ && !errored) bridgeClosed(url);
       for (const [tok, p] of this.pending_) {
         clearTimeout(p.timer);
         if (p.kind === "shadow") this.shadowInflight_--;
@@ -1121,7 +1141,10 @@ export default class NdnAiAbrManagerv6 {
         return;
       }
       if (data.type === "INFERENCE_RESULT") this._onResult(data);
-      else if (data.type === "MODELS") this._checkServerContract(data);
+      else if (data.type === "MODELS") {
+        this._checkServerContract(data);
+        if (!this.released_) bridgeModels(data, this.mode_.modelVersion, url);
+      }
     };
   }
 

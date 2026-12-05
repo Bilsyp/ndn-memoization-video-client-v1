@@ -64,16 +64,34 @@
           </p>
         </div>
         <div
-          class="flex items-center gap-2 text-sm text-[var(--muted)]"
-          role="status"
-          aria-live="polite"
-          title="Router NDN yang dipakai browser ini"
+          class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-[var(--muted)]"
         >
-          <span
-            id="ndn-status-dot"
-            class="inline-block w-2 h-2 rounded-full bg-gray-400"
-          ></span>
-          <span id="ndn-status-text" class="num">Not connected</span>
+          <div
+            class="flex items-center gap-2"
+            role="status"
+            aria-live="polite"
+            title="Router NDN yang dipakai browser ini"
+          >
+            <span class="text-xs font-medium uppercase tracking-wide">Router</span>
+            <span
+              id="ndn-status-dot"
+              class="inline-block w-2 h-2 rounded-full bg-gray-400"
+            ></span>
+            <span id="ndn-status-text" class="num">Not connected</span>
+          </div>
+          <div
+            class="flex items-center gap-2"
+            role="status"
+            aria-live="polite"
+            title="AI bridge (mode A–D)"
+          >
+            <span class="text-xs font-medium uppercase tracking-wide">Bridge</span>
+            <span
+              id="bridge-status-dot"
+              class="inline-block w-2 h-2 rounded-full bg-gray-400"
+            ></span>
+            <span id="bridge-status-text" class="num">Not checked</span>
+          </div>
         </div>
       </div>
 
