@@ -38,22 +38,22 @@ Alamat diatur dari form di header halaman dan disimpan di `localStorage` browser
 
 **Save & reconnect** menyimpan lalu me-reload halaman; **Reset** kembali ke default.
 
-### Halaman HTTPS (mis. Vercel) wajib `wss://`
+### `ws://` vs `wss://`
 
-Browser memblokir `ws://` dari halaman HTTPS (*mixed content*), kecuali ke `localhost` /
-`127.0.0.1`. Karena itu, kalau halaman dibuka lewat HTTPS:
+`ws://` tetap boleh dipakai (mis. lab lokal lewat `npm run dev` di `http://localhost`).
+Untuk halaman **HTTPS** (mis. Vercel), `wss://` sangat dianjurkan: browser biasanya
+memblokir `ws://` dari halaman HTTPS (*mixed content*), kecuali ke `localhost` /
+`127.0.0.1` atau kalau "Insecure content" diizinkan untuk situs itu.
 
-- Form **menolak** menyimpan alamat `ws://` dan menyarankan versi `wss://`-nya.
-- Alamat `ws://` yang sudah tersimpan (atau default) ditandai merah saat halaman dibuka.
-- Router `ws://` **tidak** dicoba dan **tidak** jatuh diam-diam ke testbed; badge status
-  menampilkan "Router ws:// diblokir di HTTPS, isi wss://". (Mengosongkan kolom router tetap
-  boleh, artinya sengaja memakai autoconfig.)
-- Socket bridge `ws://` tidak dibuka; keputusan mode PPO jatuh ke jalur fallback.
+Di halaman HTTPS, alamat `ws://`:
 
-Supaya mode PPO dan router lab bisa dipakai dari HTTPS, router (NFD WebSocket) dan
-`ndn-bridge-server` harus bisa diakses lewat `wss://` dengan sertifikat yang dipercaya
-browser, dan nama host di alamat harus cocok dengan sertifikatnya. Lewat `npm run dev`
-(`http://localhost`) `ws://` tetap boleh dipakai seperti biasa.
+- tetap bisa disimpan dan tetap dicoba, tapi kolomnya diberi **peringatan kuning** berisi
+  saran versi `wss://`-nya;
+- kalau ditolak browser: router jatuh ke autoconfig (badge menampilkan `(auto)`), bridge
+  tidak tersambung dan keputusan mode PPO memakai jalur fallback. Run tidak gagal.
+
+Untuk `wss://`, nama host di alamat harus cocok dengan sertifikat server, dan sertifikatnya
+harus dipercaya browser.
 
 Badge status di kanan atas menunjukkan router yang benar-benar dipakai; kalau tertulis
 `(auto)`, client tersambung ke testbed, bukan router lab.

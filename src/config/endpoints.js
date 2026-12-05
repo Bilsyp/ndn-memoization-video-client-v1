@@ -8,9 +8,10 @@
  * menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
  * dibuang dan run berikutnya bersih di alamat yang baru.
  *
- * Di halaman HTTPS, ws:// ke host selain loopback ditolak (mixed content): form tidak mau
- * menyimpannya, nilai lama ditandai merah, router tidak jatuh diam-diam ke testbed, dan
- * socket bridge tidak dibuka. Lihat blockedReason().
+ * Di halaman HTTPS, wss:// dianjurkan: browser biasanya memblokir ws:// ke host selain
+ * loopback (mixed content). ws:// TETAP boleh disimpan dan tetap dicoba (kebutuhan lab
+ * lokal, atau situs yang "Insecure content"-nya diizinkan), tapi form memberi peringatan
+ * kuning + saran versi wss://. Lihat wssWarning().
  */
 
 export const ENDPOINTS = Object.freeze({
@@ -43,7 +44,7 @@ function spec(name) {
 }
 
 // =============================================================================
-// Mixed content: halaman HTTPS tidak boleh membuka ws:// (kecuali ke loopback)
+// Mixed content: di halaman HTTPS, ws:// (kecuali ke loopback) biasanya diblokir browser
 // =============================================================================
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -54,12 +55,13 @@ export function isSecurePage() {
 }
 
 /**
- * Alasan URL ini pasti diblokir browser, atau null kalau boleh.
- * Browser memblokir ws:// dari halaman HTTPS, kecuali ke localhost / 127.0.0.1 / [::1].
+ * Peringatan kalau URL ini ws:// di halaman HTTPS (kemungkinan besar diblokir browser,
+ * kecuali ke localhost / 127.0.0.1 / [::1] atau "Insecure content" diizinkan untuk situs
+ * ini). null kalau tidak perlu peringatan. Tidak pernah menolak URL.
  * @param {string} url
  * @returns {string|null}
  */
-export function blockedReason(url) {
+export function wssWarning(url) {
   if (!url || !isSecurePage()) return null;
   let uri;
   try {
@@ -71,7 +73,7 @@ export function blockedReason(url) {
   if (LOOPBACK_HOSTS.has(uri.hostname) || uri.hostname.endsWith(".localhost"))
     return null;
   uri.protocol = "wss:";
-  return `This page is served over HTTPS, so the browser blocks ws://. Use wss://, e.g. ${uri.toString()}`;
+  return `HTTPS page: the browser will likely block ws:// here unless insecure content is allowed for this site. Prefer wss://, e.g. ${uri.toString()}`;
 }
 
 /** @param {"router"|"bridge"} name @returns {string} */
@@ -119,10 +121,7 @@ export function normalizeEndpoint(name, input) {
     };
   }
   if (!uri.hostname) return { ok: false, error: "Host is missing." };
-  const url = uri.toString();
-  const blocked = blockedReason(url);
-  if (blocked) return { ok: false, error: blocked };
-  return { ok: true, url };
+  return { ok: true, url: uri.toString() };
 }
 
 export function setEndpoint(name, url) {
@@ -167,11 +166,13 @@ export function initEndpointForm() {
     }))
     .filter((f) => f.input);
 
-  const showHint = (f, text, isError = false) => {
+  /** @param {"info"|"warn"|"error"} level */
+  const showHint = (f, text, level = "info") => {
     if (!f.hint) return;
     f.hint.textContent = text;
-    f.hint.classList.toggle("text-rose-600", isError);
-    f.hint.classList.toggle("text-[var(--muted)]", !isError);
+    f.hint.classList.toggle("text-rose-600", level === "error");
+    f.hint.classList.toggle("text-amber-700", level === "warn");
+    f.hint.classList.toggle("text-[var(--muted)]", level === "info");
   };
 
   for (const f of fields) {
@@ -182,19 +183,14 @@ export function initEndpointForm() {
       : isSecurePage()
         ? "wss://host:port/ws/"
         : ENDPOINTS[f.name].fallback;
-    const blocked = blockedReason(url);
-    if (blocked) {
-      // Nilai tersimpan / default yang tidak akan pernah tersambung di halaman HTTPS
-      f.input.setAttribute("aria-invalid", "true");
-      showHint(f, blocked, true);
+    const warn = wssWarning(url);
+    if (!canStore) {
+      showHint(f, "localStorage is unavailable, so this will not be saved.", "error");
+    } else if (warn) {
+      // ws:// tetap dipakai, tapi beri tahu kenapa mungkin gagal di halaman HTTPS
+      showHint(f, `${STATUS_TEXT[f.name](isEndpointSaved(f.name), url)} ${warn}`, "warn");
     } else {
-      showHint(
-        f,
-        canStore
-          ? STATUS_TEXT[f.name](isEndpointSaved(f.name), url)
-          : "localStorage is unavailable, so this will not be saved.",
-        !canStore,
-      );
+      showHint(f, STATUS_TEXT[f.name](isEndpointSaved(f.name), url));
     }
     f.input.addEventListener("input", () =>
       f.input.removeAttribute("aria-invalid"),
@@ -212,10 +208,12 @@ export function initEndpointForm() {
     for (const { f, res } of results) {
       if (res.ok) {
         f.input.removeAttribute("aria-invalid");
-        showHint(f, "OK."); // hapus pesan error lama kalau kolom ini sudah benar
+        // hapus pesan error lama kalau kolom ini sudah benar; ws:// di HTTPS tetap diberi peringatan
+        const warn = wssWarning(res.url);
+        showHint(f, warn ?? "OK.", warn ? "warn" : "info");
       } else {
         f.input.setAttribute("aria-invalid", "true");
-        showHint(f, res.error, true);
+        showHint(f, res.error, "error");
         firstBad ??= f.input;
       }
     }
