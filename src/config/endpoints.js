@@ -1,10 +1,15 @@
 /**
  * Alamat endpoint yang bisa diganti dari UI dan disimpan di localStorage.
  *
- *   router  router NDN lokal (src/ndn/connect.js)   "" = autoconfig
- *   bridge  AI bridge / inference (abr-ndnv6.js)    wajib diisi
+ *   router  router NDN lokal (src/ndn/connect.js)
+ *   bridge  AI bridge / inference (abr-ndnv6.js)
  *
- * Kalau key belum ada di localStorage, dipakai `fallback`. Form #endpoint-form di header
+ * Default keduanya KOSONG: tidak ada koneksi apa pun sampai user mengisi alamat sendiri
+ * (ws:// atau wss://). Alamat lab lama hanya jadi contoh di placeholder.
+ * Testbed publik (FALLBACK_ROUTERS di connect.js) hanya dipakai kalau checkbox
+ * #router-fallback dicentang (getRouterFallback), default mati.
+ *
+ * Kalau key belum ada di localStorage, dipakai `fallback` (""). Form #endpoint-form di header
  * menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
  * dibuang dan run berikutnya bersih di alamat yang baru.
  *
@@ -17,15 +22,17 @@
 export const ENDPOINTS = Object.freeze({
   router: Object.freeze({
     key: "ndn.routerUrl",
-    fallback: "ws://10.10.10.2:9696/ws/",
+    fallback: "",
+    example: "ws://10.10.10.2:9696/ws/",
     protocols: ["ws:", "wss:", "https:"], // sama dengan createFace() @ndn/autoconfig
     allowEmpty: true,
   }),
   bridge: Object.freeze({
     key: "ndn.bridgeUrl",
-    fallback: "ws://10.10.10.4:5152/ws/",
+    fallback: "",
+    example: "ws://10.10.10.4:5152/ws/",
     protocols: ["ws:", "wss:"], // new WebSocket()
-    allowEmpty: false,
+    allowEmpty: true, // kosong = tanpa bridge (mode PPO jatuh ke fallback)
   }),
 });
 
@@ -124,6 +131,20 @@ export function normalizeEndpoint(name, input) {
   return { ok: true, url: uri.toString() };
 }
 
+// Opsi: jatuh ke testbed publik (autoconfig) kalau router kosong / gagal. Default mati.
+const ROUTER_FALLBACK_KEY = "ndn.routerFallback";
+
+/** @returns {boolean} */
+export function getRouterFallback() {
+  return storage()?.getItem(ROUTER_FALLBACK_KEY) === "1";
+}
+
+/** @param {boolean} on */
+export function setRouterFallback(on) {
+  if (on) storage()?.setItem(ROUTER_FALLBACK_KEY, "1");
+  else storage()?.removeItem(ROUTER_FALLBACK_KEY);
+}
+
 export function setEndpoint(name, url) {
   storage()?.setItem(spec(name).key, url);
 }
@@ -138,12 +159,13 @@ export function resetEndpoint(name) {
 
 const STATUS_TEXT = {
   router: (saved, url) =>
-    !saved
-      ? "Default."
-      : url
-        ? "Saved in this browser."
-        : "Auto-discover, saved in this browser.",
-  bridge: (saved) => (saved ? "Saved in this browser." : "Default."),
+    url
+      ? "Saved in this browser."
+      : getRouterFallback()
+        ? "Not set: using the public testbed."
+        : "Not set: no NDN connection until you enter a router.",
+  bridge: (saved, url) =>
+    url ? "Saved in this browser." : "Not set: PPO modes (A–D) need a bridge.",
 };
 
 /**
@@ -156,6 +178,10 @@ export function initEndpointForm() {
   const form = document.getElementById("endpoint-form");
   if (!form) return;
   const resetBtn = document.getElementById("endpoint-reset");
+  const fallbackBox = /** @type {HTMLInputElement|null} */ (
+    document.getElementById("router-fallback")
+  );
+  if (fallbackBox) fallbackBox.checked = getRouterFallback();
   const canStore = storage() !== null;
 
   const fields = Object.keys(ENDPOINTS)
@@ -178,11 +204,9 @@ export function initEndpointForm() {
   for (const f of fields) {
     const url = getEndpoint(f.name);
     f.input.value = url;
-    f.input.placeholder = ENDPOINTS[f.name].allowEmpty
-      ? "empty = auto-discover"
-      : isSecurePage()
-        ? "wss://host:port/ws/"
-        : ENDPOINTS[f.name].fallback;
+    // Contoh alamat lab lama hanya sebagai placeholder; di HTTPS contohnya wss://
+    const example = ENDPOINTS[f.name].example;
+    f.input.placeholder = `e.g. ${isSecurePage() ? example.replace(/^ws:/, "wss:") : example}`;
     const warn = wssWarning(url);
     if (!canStore) {
       showHint(f, "localStorage is unavailable, so this will not be saved.", "error");
@@ -221,6 +245,7 @@ export function initEndpointForm() {
       firstBad.focus();
       return;
     }
+    if (fallbackBox) setRouterFallback(fallbackBox.checked);
     for (const { f, res } of results) {
       // Nilai default yang tidak diubah tidak ditulis, supaya default di kode tetap berlaku
       const untouchedDefault =
@@ -234,8 +259,9 @@ export function initEndpointForm() {
   resetBtn?.addEventListener("click", () => {
     for (const f of fields) {
       resetEndpoint(f.name);
-      showHint(f, "Back to the default. Reloading…");
+      showHint(f, "Cleared. Reloading…");
     }
+    setRouterFallback(false);
     location.reload();
   });
 }

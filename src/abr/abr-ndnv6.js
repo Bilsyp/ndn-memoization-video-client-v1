@@ -179,7 +179,7 @@ const DEFAULT_MODE = "D";
 
 // Konfigurasi JS (tidak memengaruhi model)
 const DEFAULTS = Object.freeze({
-  wsUrl: null, // null = ambil dari localStorage / default (src/config/endpoints.js, endpoint "bridge")
+  wsUrl: null, // null = ambil dari form/localStorage (src/config/endpoints.js); "" = belum diisi
   memoPrefix: "/ndn/memo",
   ndnMemoLifetimeMs: 100, // InterestLifetime lookup memo (bukan umur memo)
   aiMinIntervalMs: 1000, // jarak minimum antar request AI utama
@@ -1072,6 +1072,12 @@ export default class NdnAiAbrManagerv6 {
   }
 
   _initBridgeSocket() {
+    if (!this.cfg_.wsUrl) {
+      // Bridge belum diisi di form: tanpa socket, _send() gagal dan keputusan jatuh ke fallback.
+      console.warn("[ABR-v6] AI Bridge belum diisi; mode PPO memakai keputusan fallback.");
+      this.bridgeSocket_ = null;
+      return;
+    }
     // Halaman HTTPS + bridge ws:// -> kemungkinan diblokir browser, tapi tetap dicoba.
     const warn = wssWarning(this.cfg_.wsUrl);
     if (warn) console.warn(`[ABR-v6] AI Bridge ${this.cfg_.wsUrl}: ${warn}`);
