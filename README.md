@@ -31,12 +31,20 @@ npm run preview   # sajikan dist/ secara lokal
 Alamat diatur dari form di header halaman dan disimpan di `localStorage` browser
 (`src/config/endpoints.js`). Tidak ada `.env`.
 
-| Kolom | Default | Format | Catatan |
-|---|---|---|---|
-| Local router | `ws://10.10.10.2:9696/ws/` | `ws://`, `wss://`, `https://` (HTTP/3), atau host polos | Kosong = autoconfig ke testbed publik. Kalau router manual gagal, client juga jatuh ke autoconfig. |
-| AI bridge | `ws://10.10.10.4:5152/ws/` | `ws://`, `wss://` | Dipakai mode PPO (A–D). |
+**Default keduanya kosong**: halaman tidak menyambung ke mana pun sampai alamat diisi
+sendiri, `ws://` atau `wss://`. Alamat lab lama hanya muncul sebagai contoh di placeholder.
 
-**Save & reconnect** menyimpan lalu me-reload halaman; **Reset** kembali ke default.
+| Kolom | Format | Kalau kosong |
+|---|---|---|
+| Local router | `ws://`, `wss://`, `https://` (HTTP/3), atau host polos (→ `wss://host/ws/`) | Tidak ada koneksi NDN (badge "Router belum diisi"). |
+| AI bridge | `ws://`, `wss://` | Tidak ada socket bridge; mode PPO (A–D) memakai keputusan fallback. |
+| Fall back to the public NDN testbed | checkbox, default **mati** | Kalau dicentang: dipakai saat router kosong **atau** router gagal dihubungi (badge `(testbed)`). |
+
+Tanpa centang testbed, router yang gagal dihubungi berhenti di badge merah
+"Router tidak bisa dihubungi"; tidak pernah pindah diam-diam ke testbed.
+
+**Save & reconnect** menyimpan lalu me-reload halaman; **Reset** mengosongkan kedua alamat
+dan mematikan opsi testbed.
 
 ### `ws://` vs `wss://`
 
@@ -45,18 +53,13 @@ Untuk halaman **HTTPS** (mis. Vercel), `wss://` sangat dianjurkan: browser biasa
 memblokir `ws://` dari halaman HTTPS (*mixed content*), kecuali ke `localhost` /
 `127.0.0.1` atau kalau "Insecure content" diizinkan untuk situs itu.
 
-Di halaman HTTPS, alamat `ws://`:
-
-- tetap bisa disimpan dan tetap dicoba, tapi kolomnya diberi **peringatan kuning** berisi
-  saran versi `wss://`-nya;
-- kalau ditolak browser: router jatuh ke autoconfig (badge menampilkan `(auto)`), bridge
-  tidak tersambung dan keputusan mode PPO memakai jalur fallback. Run tidak gagal.
+Di halaman HTTPS, alamat `ws://` tetap bisa disimpan dan tetap dicoba, tapi kolomnya diberi
+**peringatan kuning** berisi saran versi `wss://`-nya, dan placeholder menampilkan contoh
+`wss://`. Kalau ditolak browser, router berhenti di "Router tidak bisa dihubungi" (atau ke
+testbed kalau opsinya dicentang), dan bridge tidak tersambung. Run tidak gagal.
 
 Untuk `wss://`, nama host di alamat harus cocok dengan sertifikat server, dan sertifikatnya
 harus dipercaya browser.
-
-Badge status di kanan atas menunjukkan router yang benar-benar dipakai; kalau tertulis
-`(auto)`, client tersambung ke testbed, bukan router lab.
 
 ## Mode eksperimen
 

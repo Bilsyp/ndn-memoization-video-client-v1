@@ -99,10 +99,20 @@
             <p class="text-xs text-[var(--muted)]">
               <span id="router-hint" aria-live="polite"></span>
               <span id="router-help"
-                >ws://, wss://, https:// (HTTP/3) or a bare host. Empty =
-                auto-discover.</span
+                >ws://, wss://, https:// (HTTP/3) or a bare host.</span
               >
             </p>
+            <label
+              class="flex items-center gap-2 text-xs text-[var(--muted)] w-fit"
+            >
+              <input
+                id="router-fallback"
+                name="router-fallback"
+                type="checkbox"
+                class="accent-[var(--ink)]"
+              />
+              Fall back to the public NDN testbed (if empty or unreachable)
+            </label>
           </div>
 
           <div class="flex flex-col gap-1 flex-1 min-w-[260px]">
@@ -120,7 +130,7 @@
             <p class="text-xs text-[var(--muted)]">
               <span id="bridge-hint" aria-live="polite"></span>
               <span id="bridge-help"
-                >ws:// or wss://. Used by modes A–D (abr-ndnv6).</span
+                >ws:// or wss://. Needed by modes A–D (abr-ndnv6).</span
               >
             </p>
           </div>
@@ -136,7 +146,7 @@
               id="endpoint-reset"
               type="button"
               class="rounded-md border border-[var(--rule)] text-[var(--muted)] px-3 py-1.5 hover:bg-[var(--paper)]"
-              title="Forget both saved addresses and use the defaults"
+              title="Clear both addresses and the testbed option"
             >
               Reset
             </button>

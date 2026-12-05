@@ -1,6 +1,6 @@
 import { connectToNetwork, connectToRouter } from "@ndn/autoconfig";
 import { H3Transport } from "@ndn/quic-transport";
-import { getEndpoint, wssWarning } from "../config/endpoints";
+import { getEndpoint, getRouterFallback, wssWarning } from "../config/endpoints";
 
 /**
  * Koneksi ke jaringan NDN.
@@ -9,9 +9,10 @@ import { getEndpoint, wssWarning } from "../config/endpoints";
  * Sekarang idempoten: panggilan kedua dst. memakai promise yang sama. Tidak ada auto-call.
  * Status koneksi ditampilkan di badge #ndn-status-dot / #ndn-status-text kalau ada.
  *
- * Router lokal tidak lagi hardcode: URL-nya diketik di form header dan disimpan di
- * localStorage (lihat src/config/endpoints.js, endpoint "router"). Kalau diisi kosong, router
- * manual dilewati dan langsung autoconfig (FALLBACK_ROUTERS).
+ * Router diketik di form header dan disimpan di localStorage (src/config/endpoints.js).
+ * Default kosong = TIDAK menyambung ke mana pun. Testbed publik (FALLBACK_ROUTERS lewat
+ * autoconfig) hanya dipakai kalau opsi "Fall back to public testbed" dicentang: saat router
+ * kosong, atau saat router yang diisi gagal dihubungi.
  */
 
 const CONNECT_TIMEOUT_MS = 6000;
@@ -21,7 +22,7 @@ const FALLBACK_ROUTERS = ["suns.cs.ucla.edu", "vnetlab.gcom.di.uminho.pt"];
 /** @type {string|undefined} */
 export let remote;
 
-/** @type {Promise<string>|null} */
+/** @type {Promise<string|null>|null} */
 let connecting = null;
 
 // =============================================================================
@@ -49,16 +50,24 @@ function setStatus(state, text) {
 // =============================================================================
 
 async function doConnect(preferManual) {
-  const router = getEndpoint("router");
+  const router = preferManual ? getEndpoint("router") : "";
+  const useTestbed = getRouterFallback();
 
-  // Halaman HTTPS + router ws:// -> kemungkinan diblokir browser, tapi tetap dicoba
-  // (lab lokal / "Insecure content" diizinkan). Kalau gagal, jatuh ke autoconfig seperti biasa.
-  const warn = preferManual && router ? wssWarning(router) : null;
-  if (warn) console.warn(`[NDN] Router ${router}: ${warn}`);
+  // Default: tidak ada koneksi sampai user mengisi router (ws:// atau wss://).
+  // Testbed publik hanya kalau opsi "Fall back to public testbed" dicentang.
+  if (!router && !useTestbed) {
+    console.info("[NDN] Router belum diisi; tidak menyambung ke mana pun.");
+    setStatus("idle", "Router belum diisi");
+    return null;
+  }
 
-  setStatus("connecting", "Menghubungkan…");
+  if (router) {
+    // Halaman HTTPS + router ws:// -> kemungkinan diblokir browser, tapi tetap dicoba
+    // (lab lokal / "Insecure content" diizinkan).
+    const warn = wssWarning(router);
+    if (warn) console.warn(`[NDN] Router ${router}: ${warn}`);
 
-  if (preferManual && router) {
+    setStatus("connecting", "Menghubungkan…");
     try {
       const { face } = await connectToRouter(router, {
         H3Transport,
@@ -70,10 +79,16 @@ async function doConnect(preferManual) {
       setStatus("ok", remote);
       return remote;
     } catch (err) {
-      console.warn(`[NDN] Gagal ke router ${router}, mencoba otomatis…`, err);
+      if (!useTestbed) {
+        console.error(`[NDN] Gagal ke router ${router}:`, err);
+        setStatus("error", "Router tidak bisa dihubungi");
+        throw new Error(`Router ${router} tidak bisa dihubungi.`);
+      }
+      console.warn(`[NDN] Gagal ke router ${router}, pakai testbed publik…`, err);
     }
   }
 
+  setStatus("connecting", "Mencari router testbed…");
   try {
     const [face] = await connectToNetwork({
       H3Transport,
@@ -82,19 +97,19 @@ async function doConnect(preferManual) {
       testConnectionTimeout: CONNECT_TIMEOUT_MS,
     });
     remote = face.toString();
-    console.log("[NDN] Terhubung otomatis ke:", remote);
-    setStatus("ok", `${remote} (auto)`);
+    console.log("[NDN] Terhubung ke testbed:", remote);
+    setStatus("ok", `${remote} (testbed)`);
     return remote;
   } catch (err) {
-    console.error("[NDN] Gagal terhubung ke jaringan NDN:", err);
+    console.error("[NDN] Gagal terhubung ke testbed NDN:", err);
     setStatus("error", "NDN tidak terhubung");
     throw new Error("Koneksi NDN gagal total.");
   }
 }
 
 /**
- * @param {boolean} preferManual coba router pilihan (localStorage / default) dulu
- * @returns {Promise<string>} nama face
+ * @param {boolean} preferManual pakai router dari form (false = langsung testbed, kalau diizinkan)
+ * @returns {Promise<string|null>} nama face, atau null kalau router belum diisi
  */
 export default function connect(preferManual = true) {
   if (!connecting) {
