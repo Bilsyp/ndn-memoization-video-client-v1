@@ -1,7 +1,7 @@
 import "./style.css";
 import { Connection } from "./ndn";
-import { initEndpointForm } from "./endpoints";
-import { mediaPlayer } from "./shaka";
+import { initEndpointForm } from "./config/endpoints";
+import { mediaPlayer } from "./player";
 
 // Form router/bridge dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
 initEndpointForm();

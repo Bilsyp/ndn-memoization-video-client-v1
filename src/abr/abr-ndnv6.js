@@ -55,11 +55,11 @@
 import { consume } from "@ndn/endpoint";
 import { Interest } from "@ndn/packet";
 import { fromUtf8 } from "@ndn/util";
-import { MemoStatsManager } from "../ndn/MemoStatsManager";
-import { LatencyMonitor } from "../ndn/LatencyMonitor";
-import { AgreementMonitor } from "../ndn/AgreementMonitor";
-import { GovernorMonitor } from "../ndn/GovernorMonitor";
-import { getEndpoint } from "../endpoints";
+import { MemoStatsManager } from "../monitors/MemoStatsManager";
+import { LatencyMonitor } from "../monitors/LatencyMonitor";
+import { AgreementMonitor } from "../monitors/AgreementMonitor";
+import { GovernorMonitor } from "../monitors/GovernorMonitor";
+import { getEndpoint } from "../config/endpoints";
 
 // =============================================================================
 // KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
@@ -179,7 +179,7 @@ const DEFAULT_MODE = "D";
 
 // Konfigurasi JS (tidak memengaruhi model)
 const DEFAULTS = Object.freeze({
-  wsUrl: null, // null = ambil dari localStorage / default (src/endpoints.js, endpoint "bridge")
+  wsUrl: null, // null = ambil dari localStorage / default (src/config/endpoints.js, endpoint "bridge")
   memoPrefix: "/ndn/memo",
   ndnMemoLifetimeMs: 100, // InterestLifetime lookup memo (bukan umur memo)
   aiMinIntervalMs: 1000, // jarak minimum antar request AI utama
@@ -293,7 +293,7 @@ export function rateBasedProposal(estMbps) {
  *   buffer <= reservoir (5 s)            -> 0
  *   buffer >= reservoir + cushion (20 s) -> index tertinggi
  *   di antaranya                          -> floor((B - 5) / 15 × (n - 1))
- * Port 1:1 ModelV42.buffer_based_policy (= BufferBasedManager.chooseVariant tanpa hysteresis).
+ * Port 1:1 ModelV42.buffer_based_policy (= BufferBasedManager.chooseVariant di archive/abr/, tanpa hysteresis).
  */
 export function bufferBasedProposal(bufferS) {
   const top = CONTRACT.NUM_ACTIONS - 1;

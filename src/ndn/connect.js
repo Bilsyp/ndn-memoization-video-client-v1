@@ -1,6 +1,6 @@
 import { connectToNetwork, connectToRouter } from "@ndn/autoconfig";
 import { H3Transport } from "@ndn/quic-transport";
-import { getEndpoint } from "../endpoints";
+import { getEndpoint } from "../config/endpoints";
 
 /**
  * Koneksi ke jaringan NDN.
@@ -10,7 +10,7 @@ import { getEndpoint } from "../endpoints";
  * Status koneksi ditampilkan di badge #ndn-status-dot / #ndn-status-text kalau ada.
  *
  * Router lokal tidak lagi hardcode: URL-nya diketik di form header dan disimpan di
- * localStorage (lihat src/endpoints.js, endpoint "router"). Kalau diisi kosong, router
+ * localStorage (lihat src/config/endpoints.js, endpoint "router"). Kalau diisi kosong, router
  * manual dilewati dan langsung autoconfig (FALLBACK_ROUTERS).
  */
 
