@@ -76,6 +76,48 @@
           <span id="ndn-status-text" class="num">Not connected</span>
         </div>
       </div>
+
+      <!-- Router lokal: disimpan di localStorage (ndn.routerUrl), lihat src/ndn/connect.js -->
+      <div class="max-w-7xl mx-auto px-4 md:px-6 pb-3">
+        <form
+          id="router-form"
+          class="flex flex-wrap items-center gap-2 text-sm"
+          novalidate
+        >
+          <label for="router-input" class="font-medium shrink-0"
+            >Local router</label
+          >
+          <input
+            id="router-input"
+            name="router"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="router-hint"
+            class="log flex-1 min-w-[220px] rounded-md border border-[var(--rule)] bg-white px-3 py-1.5 text-sm aria-[invalid=true]:border-rose-500"
+          />
+          <button
+            type="submit"
+            class="rounded-md bg-[var(--ink)] text-white font-medium px-3 py-1.5 hover:bg-[#2a3644] transition-colors"
+          >
+            Save &amp; reconnect
+          </button>
+          <button
+            id="router-reset"
+            type="button"
+            class="rounded-md border border-[var(--rule)] text-[var(--muted)] px-3 py-1.5 hover:bg-[var(--paper)]"
+            title="Forget the saved router and use the default"
+          >
+            Reset
+          </button>
+          <p class="basis-full text-xs text-[var(--muted)]">
+            <span id="router-hint" aria-live="polite"></span>
+            Accepts ws://, wss://, https:// (HTTP/3) or a bare host. Leave it
+            empty to auto-discover a router.
+          </p>
+        </form>
+      </div>
     </header>
 
     <main class="max-w-7xl mx-auto px-4 md:px-6 py-6 flex flex-col gap-6">
