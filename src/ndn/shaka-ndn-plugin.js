@@ -74,6 +74,8 @@ class VideoFetcher {
     this.rtte = new RttEstimator({ maxRto: 10000 });
     this.ca = new TcpCubic({ c: 0.1 });
     this.stats = []; // ring buffer per request
+    /** @type {Set<FileFetcher>} request yang masih berjalan / antre (untuk abortAll) */
+    this.active = new Set();
     this.createdAt = Date.now();
   }
 
@@ -182,9 +184,11 @@ let vf;
 /** shaka.extern.SchemePlugin untuk scheme ndn: */
 export default function NdnPlugin(uri, request, requestType) {
   const ff = new FileFetcher(vf, uri, requestType);
+  const owner = vf; // fetcher bisa diganti reset() selagi request ini berjalan
+  owner.active.add(ff);
   const enqueuedAt = getNow();
 
-  const promise = vf.queue
+  const promise = owner.queue
     .add(
       async () => {
         if (ff.abort.signal.aborted)
@@ -200,7 +204,8 @@ export default function NdnPlugin(uri, request, requestType) {
     .catch((err) => {
       // PQueue melempar AbortError sendiri kalau dibatalkan selagi masih antre
       throw err instanceof shaka.util.Error ? err : ff.toShakaError(err);
-    });
+    })
+    .finally(() => owner.active.delete(ff));
 
   return new shaka.util.AbortableOperation(promise, () => {
     ff.abort.abort();
@@ -208,9 +213,20 @@ export default function NdnPlugin(uri, request, requestType) {
   });
 }
 
+/**
+ * Batalkan semua request NDN yang masih berjalan / antre. Dipanggil saat mode diganti:
+ * unload() Shaka menunggu request manifest selesai sendiri (bisa ~48 s kalau router tidak
+ * menjawab), jadi request harus dibatalkan dari sisi plugin supaya run baru langsung mulai.
+ */
+NdnPlugin.abortAll = () => {
+  if (!vf) return;
+  vf.queue.clear();
+  for (const ff of vf.active) ff.abort.abort();
+};
+
 /** State transport baru (RTT estimator, CWND, antrean, statistik). */
 NdnPlugin.reset = () => {
-  vf?.queue.clear();
+  NdnPlugin.abortAll();
   vf = new VideoFetcher();
 };
 

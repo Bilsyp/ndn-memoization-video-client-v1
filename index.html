@@ -107,14 +107,13 @@
       <section
         class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start"
       >
+        <!-- Player + overlay UI dibuat manual oleh src/player/media-player.js (createPlayer).
+             Jangan pakai atribut data-shaka-player*: Shaka akan membuat player kedua otomatis. -->
         <div
-          data-shaka-player-container
           id="video-container"
-          data-shaka-player-cast-receiver-id="07AEE832"
           class="relative w-full overflow-hidden rounded-lg bg-black aspect-video"
         >
           <video
-            data-shaka-player
             autoplay
             controls
             id="video"

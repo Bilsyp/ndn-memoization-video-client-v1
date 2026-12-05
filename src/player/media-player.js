@@ -26,6 +26,10 @@
  *       bitrate awal dicatat tanpa dihitung sebagai switch; startup delay dicatat terpisah
  *   W5  ABR lama di-release (WebSocket ditutup) sebelum mode baru dipasang;
  *       player di-unload dulu supaya Shaka membuat ABR baru
+ *   W6  tiap run memakai player Shaka BARU (destroy lama -> create -> ABR baru -> load).
+ *       unload() Shaka 5.2 menggantung selama manifest belum datang; destroy() tidak.
+ *       Dropdown tidak dikunci selama load; pilihan baru membatalkan run lama (runSeq).
+ *       Tanpa face NDN, run tidak dimulai (manifest ndn:/ tidak punya rute).
  *
  * Satu run = satu kali pilih mode. `window.ndnLab.downloadRun()` (atau tombol #btn-download-run
  * kalau ada) mengunduh JSON: meta run + QoE + data ABR (keputusan, agreement) untuk mode v6.
@@ -33,7 +37,7 @@
  */
 import shaka from "shaka-player/dist/shaka-player.ui";
 import "shaka-player/dist/controls.css";
-import { shakaNDN } from "../ndn";
+import { isConnected, shakaNDN } from "../ndn";
 import { getEndpoint, getRouterFallback } from "../config/endpoints";
 import { getSettings } from "../config/settings";
 import NdnAbrV4 from "../abr/abr-ndnv4.js";
@@ -118,27 +122,24 @@ const selectEl = document.getElementById("select-abr-mode");
 
 let playerInstance = null;
 let videoEl = null;
+let containerEl = null;
+let uiOverlay = null; // shaka.ui.Overlay milik playerInstance
 let currentAbr = null; // instance ABR milik run aktif
 let run = null; // { runId, modeKey, ... }
-let switching = false;
+// Nomor urut pemilihan mode. Pilihan baru membatalkan load run sebelumnya (Shaka
+// menghentikan load() yang sedang jalan saat unload()/load() dipanggil lagi); hasil run lama
+// yang terlanjur selesai diabaikan kalau nomornya sudah bukan yang terbaru.
+let runSeq = 0;
 
 // =============================================================================
 // INIT
 // =============================================================================
 export default async function initPlayer() {
-  const container = document.querySelector("#video-container");
+  containerEl = document.querySelector("#video-container");
   videoEl = document.querySelector("video");
-
-  const localPlayer = new shaka.Player();
-  const ui = new shaka.ui.Overlay(localPlayer, container, videoEl);
-  await localPlayer.attach(videoEl);
   registerNetworkPlugins();
-
-  const player = ui.getControls().getPlayer();
-  player.configure({ streaming: STREAMING_CONFIG });
-
-  wirePlayerEvents(player);
-  playerInstance = player;
+  wireVideoEvents(); // sekali: elemen <video> dipakai ulang oleh semua player
+  await createPlayer();
 
   selectEl?.addEventListener("change", (e) => {
     syncUrlMode(e.target.value);
@@ -173,9 +174,46 @@ function registerNetworkPlugins() {
 }
 
 // =============================================================================
+// SIKLUS HIDUP PLAYER (W6)
+// =============================================================================
+
+/** Buat player Shaka + overlay UI baru di elemen <video> yang sama. */
+async function createPlayer() {
+  const localPlayer = new shaka.Player();
+  uiOverlay = new shaka.ui.Overlay(localPlayer, containerEl, videoEl);
+  await localPlayer.attach(videoEl);
+  const player = uiOverlay.getControls().getPlayer();
+  player.configure({ streaming: STREAMING_CONFIG });
+  wirePlayerEvents(player);
+  playerInstance = player;
+  return player;
+}
+
+/**
+ * Hancurkan player + overlay lama. Di Shaka 5.2, load() yang sedang menunggu manifest
+ * (mis. router tidak menjawab) membuat unload() / load() / detach() ikut menunggu sampai
+ * retransmisi habis (~48 s); hanya destroy() yang langsung selesai. Karena itu tiap run
+ * memakai player baru.
+ */
+async function destroyPlayer() {
+  const overlay = uiOverlay;
+  const player = playerInstance;
+  uiOverlay = null;
+  playerInstance = null;
+  try {
+    if (overlay) await overlay.destroy(); // ikut menghancurkan player-nya
+    else await player?.destroy();
+  } catch (err) {
+    console.warn("[Player] destroy player lama gagal:", err);
+  }
+}
+
+// =============================================================================
 // EVENT QoE
 // =============================================================================
-function wirePlayerEvents(player) {
+
+/** Event elemen <video>: dipasang sekali, selalu membaca player yang aktif saat itu. */
+function wireVideoEvents() {
   // W4: QoE dimulai saat video BENAR-BENAR mulai main
   videoEl.addEventListener("playing", () => {
     if (!run || run.playbackStartedAt !== null) return;
@@ -184,28 +222,12 @@ function wirePlayerEvents(player) {
     run.startupDelayMs = run.playbackStartedAt - run.loadStartedAt;
 
     // bitrate awal = titik awal, bukan switch
-    const active = player.getVariantTracks().find((t) => t.active);
+    const active = playerInstance?.getVariantTracks().find((t) => t.active);
     qoeMonitor.startPlayback(active?.bandwidth ?? 0);
 
     console.log(
       `[Player] ▶️ ${run.modeKey} mulai main | startup ${(run.startupDelayMs / 1000).toFixed(2)}s`,
     );
-  });
-
-  // Sebelum playback, QoEMonitor hanya mencatat bitrate awal (tidak dihitung switch)
-  player.addEventListener("adaptation", (event) => {
-    const bw = event.newTrack?.bandwidth;
-    if (bw && run) qoeMonitor.recordSwitch(bw);
-  });
-
-  player.addEventListener("buffering", (event) => {
-    if (!run) return;
-    if (event.buffering) {
-      if (videoEl.seeking) return; // buffering karena seek bukan stall
-      qoeMonitor.recordStallStart(); // diabaikan sendiri kalau playback belum mulai
-    } else {
-      qoeMonitor.recordStallEnd();
-    }
   });
 
   videoEl.addEventListener("ended", () => {
@@ -217,8 +239,31 @@ function wirePlayerEvents(player) {
       `[Player] ⏹️ ${run.modeKey} selesai. Export: window.ndnLab.downloadRun()`,
     );
   });
+}
+
+/** Event milik satu instance player; diabaikan kalau player itu sudah bukan yang aktif. */
+function wirePlayerEvents(player) {
+  const isCurrent = () => player === playerInstance;
+
+  // Sebelum playback, QoEMonitor hanya mencatat bitrate awal (tidak dihitung switch)
+  player.addEventListener("adaptation", (event) => {
+    if (!isCurrent()) return;
+    const bw = event.newTrack?.bandwidth;
+    if (bw && run) qoeMonitor.recordSwitch(bw);
+  });
+
+  player.addEventListener("buffering", (event) => {
+    if (!isCurrent() || !run) return;
+    if (event.buffering) {
+      if (videoEl.seeking) return; // buffering karena seek bukan stall
+      qoeMonitor.recordStallStart(); // diabaikan sendiri kalau playback belum mulai
+    } else {
+      qoeMonitor.recordStallEnd();
+    }
+  });
 
   player.addEventListener("error", (event) => {
+    if (!isCurrent()) return;
     console.error("[Player] Shaka error:", event.detail);
   });
 }
@@ -229,18 +274,33 @@ function wirePlayerEvents(player) {
 async function startRun(modeKey) {
   if (!modeKey) return;
   const mode = PLAYER_MODES[modeKey];
-  if (!mode || !playerInstance) {
+  if (!mode || !videoEl) {
     if (!mode) console.warn(`[Player] Mode "${modeKey}" tidak dikenal`);
     return;
   }
-  if (switching) return;
-  switching = true;
-  if (selectEl) selectEl.disabled = true;
+  // Tanpa face NDN, manifest ndn:/ tidak punya rute: load() hanya menunggu retransmisi
+  // habis (~48 s) lalu gagal. Jangan mulai run; arahkan ke panel Configuration.
+  // Mode tetap tercatat di ?mode=, jadi setelah router disimpan (reload) run langsung jalan.
+  if (!isConnected()) {
+    setRunInfo(`${mode.label} · not started: NDN is not connected. Set a router in Configuration.`);
+    const panel = document.getElementById("config-panel");
+    if (panel) panel.open = true;
+    console.warn(`[Player] ${modeKey} tidak dimulai: NDN belum tersambung.`);
+    return;
+  }
+
+  const seq = ++runSeq;
+  const stale = () => seq !== runSeq; // ada pilihan mode yang lebih baru
 
   try {
-    // W5: lepas run lama sepenuhnya sebelum memasang yang baru
-    await playerInstance.unload();
+    // W5/W6: lepas run lama sepenuhnya: batalkan request NDN-nya, hancurkan player lama,
+    // lalu buat player baru (unload() bisa menggantung kalau manifest belum datang).
+    shakaNDN.abortAll?.();
     releaseCurrentAbr();
+    await destroyPlayer();
+    if (stale()) return;
+    const player = await createPlayer(); // dipakai lokal: global bisa diganti run berikutnya
+    if (stale()) return;
     // RTT estimator & CWND baru tiap run -> semua mode mulai dari kondisi transport yang sama
     shakaNDN.reset?.();
 
@@ -269,10 +329,10 @@ async function startRun(modeKey) {
     qoeMonitor.reset(); // jam QoE mulai lagi di `playing` pertama run ini
     qoeMonitor.setRunId(runId);
 
-    playerInstance.configure({
+    player.configure({
       abrFactory: () => {
         releaseCurrentAbr(); // jaga-jaga kalau Shaka memanggil factory lebih dari sekali
-        currentAbr = mode.create(playerInstance, runId);
+        currentAbr = mode.create(player, runId);
         resetAbrPanels(currentAbr, runId);
         return currentAbr;
       },
@@ -280,17 +340,17 @@ async function startRun(modeKey) {
 
     setRunInfo(`${mode.label} · ${runId}`);
     run.loadStartedAt = performance.now();
-    await playerInstance.load(run.manifest);
+    await player.load(run.manifest);
+    if (stale()) return;
     console.log(`[Player] 🎬 Run ${runId} | ${mode.label} | ${run.manifest}`);
   } catch (error) {
+    if (stale()) {
+      // Dibatalkan oleh pilihan mode yang lebih baru (LOAD_INTERRUPTED dsb.) -> bukan error
+      console.info(`[Player] Load ${modeKey} dibatalkan oleh pilihan mode baru.`);
+      return;
+    }
     console.error(`[Player] Gagal memulai ${modeKey}:`, error);
     setRunInfo(`${mode.label} · gagal dimuat (lihat console)`);
-  } finally {
-    switching = false;
-    if (selectEl) {
-      selectEl.disabled = false;
-      if (run && selectEl.value !== run.modeKey) selectEl.value = run.modeKey; // tampilan = run aktif
-    }
   }
 }
 

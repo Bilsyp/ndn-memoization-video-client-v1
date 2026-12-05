@@ -96,7 +96,14 @@ harus dipercaya browser.
 ## Mode eksperimen
 
 Semua mode memutar video yang sama (`ndn:/test/source-test/playlist.mpd`,
-`src/player/media-player.js`). Memilih mode = run baru dengan ID sendiri.
+`src/player/media-player.js`). Memilih mode = run baru dengan ID sendiri, memakai **player
+Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transport mulai dari nol.
+
+- Mode bisa diganti kapan saja, termasuk saat run sebelumnya masih memuat; run lama
+  dibatalkan dan run baru langsung dimulai.
+- Kalau NDN belum tersambung, run tidak dimulai: info run menampilkan pesannya dan panel
+  Configuration terbuka. Mode tetap tercatat di `?mode=`, jadi setelah router disimpan run
+  itu langsung jalan.
 
 | Key | Mode | ABR | Bridge |
 |---|---|---|---|
