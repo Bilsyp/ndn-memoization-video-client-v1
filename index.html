@@ -77,45 +77,70 @@
         </div>
       </div>
 
-      <!-- Router lokal: disimpan di localStorage (ndn.routerUrl), lihat src/ndn/connect.js -->
+      <!-- Endpoint: disimpan di localStorage (ndn.routerUrl, ndn.bridgeUrl), lihat src/endpoints.js -->
       <div class="max-w-7xl mx-auto px-4 md:px-6 pb-3">
         <form
-          id="router-form"
-          class="flex flex-wrap items-center gap-2 text-sm"
+          id="endpoint-form"
+          class="flex flex-wrap items-start gap-x-4 gap-y-3 text-sm"
           novalidate
         >
-          <label for="router-input" class="font-medium shrink-0"
-            >Local router</label
-          >
-          <input
-            id="router-input"
-            name="router"
-            type="text"
-            inputmode="url"
-            autocomplete="off"
-            spellcheck="false"
-            aria-describedby="router-hint"
-            class="log flex-1 min-w-[220px] rounded-md border border-[var(--rule)] bg-white px-3 py-1.5 text-sm aria-[invalid=true]:border-rose-500"
-          />
-          <button
-            type="submit"
-            class="rounded-md bg-[var(--ink)] text-white font-medium px-3 py-1.5 hover:bg-[#2a3644] transition-colors"
-          >
-            Save &amp; reconnect
-          </button>
-          <button
-            id="router-reset"
-            type="button"
-            class="rounded-md border border-[var(--rule)] text-[var(--muted)] px-3 py-1.5 hover:bg-[var(--paper)]"
-            title="Forget the saved router and use the default"
-          >
-            Reset
-          </button>
-          <p class="basis-full text-xs text-[var(--muted)]">
-            <span id="router-hint" aria-live="polite"></span>
-            Accepts ws://, wss://, https:// (HTTP/3) or a bare host. Leave it
-            empty to auto-discover a router.
-          </p>
+          <div class="flex flex-col gap-1 flex-1 min-w-[260px]">
+            <label for="router-input" class="font-medium">Local router</label>
+            <input
+              id="router-input"
+              name="router"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="router-hint router-help"
+              class="log rounded-md border border-[var(--rule)] bg-white px-3 py-1.5 text-sm aria-[invalid=true]:border-rose-500"
+            />
+            <p class="text-xs text-[var(--muted)]">
+              <span id="router-hint" aria-live="polite"></span>
+              <span id="router-help"
+                >ws://, wss://, https:// (HTTP/3) or a bare host. Empty =
+                auto-discover.</span
+              >
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-1 flex-1 min-w-[260px]">
+            <label for="bridge-input" class="font-medium">AI bridge</label>
+            <input
+              id="bridge-input"
+              name="bridge"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="bridge-hint bridge-help"
+              class="log rounded-md border border-[var(--rule)] bg-white px-3 py-1.5 text-sm aria-[invalid=true]:border-rose-500"
+            />
+            <p class="text-xs text-[var(--muted)]">
+              <span id="bridge-hint" aria-live="polite"></span>
+              <span id="bridge-help"
+                >ws:// or wss://. Used by modes A–D (abr-ndnv6).</span
+              >
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 pt-6">
+            <button
+              type="submit"
+              class="rounded-md bg-[var(--ink)] text-white font-medium px-3 py-1.5 hover:bg-[#2a3644] transition-colors"
+            >
+              Save &amp; reconnect
+            </button>
+            <button
+              id="endpoint-reset"
+              type="button"
+              class="rounded-md border border-[var(--rule)] text-[var(--muted)] px-3 py-1.5 hover:bg-[var(--paper)]"
+              title="Forget both saved addresses and use the defaults"
+            >
+              Reset
+            </button>
+          </div>
         </form>
       </div>
     </header>

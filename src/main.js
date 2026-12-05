@@ -1,9 +1,10 @@
 import "./style.css";
-import { Connection, initRouterForm } from "./ndn";
+import { Connection } from "./ndn";
+import { initEndpointForm } from "./endpoints";
 import { mediaPlayer } from "./shaka";
 
-// Form router dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
-initRouterForm();
+// Form router/bridge dipasang dulu, supaya URL bisa diganti walau koneksi menggantung / gagal
+initEndpointForm();
 
 // NDN gagal tidak boleh menghentikan player: baseline HTTP tetap harus bisa jalan
 try {

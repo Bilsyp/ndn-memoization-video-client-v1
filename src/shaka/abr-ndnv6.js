@@ -59,6 +59,7 @@ import { MemoStatsManager } from "../ndn/MemoStatsManager";
 import { LatencyMonitor } from "../ndn/LatencyMonitor";
 import { AgreementMonitor } from "../ndn/AgreementMonitor";
 import { GovernorMonitor } from "../ndn/GovernorMonitor";
+import { getEndpoint } from "../endpoints";
 
 // =============================================================================
 // KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
@@ -178,7 +179,7 @@ const DEFAULT_MODE = "D";
 
 // Konfigurasi JS (tidak memengaruhi model)
 const DEFAULTS = Object.freeze({
-  wsUrl: "ws://10.10.10.4:5152/ws/",
+  wsUrl: null, // null = ambil dari localStorage / default (src/endpoints.js, endpoint "bridge")
   memoPrefix: "/ndn/memo",
   ndnMemoLifetimeMs: 100, // InterestLifetime lookup memo (bukan umur memo)
   aiMinIntervalMs: 1000, // jarak minimum antar request AI utama
@@ -510,6 +511,7 @@ export default class NdnAiAbrManagerv6 {
     this.mode_.policy = this.mode_.policy ?? "ppo";
     if (this.mode_.policy !== "ppo") this.mode_.reuse = false; // heuristik: tidak ada keputusan model untuk di-reuse
     this.cfg_ = { ...DEFAULTS, ...url.cfg, ...(options.config ?? {}) };
+    this.cfg_.wsUrl ??= getEndpoint("bridge"); // dibaca per run, ikut tercatat di export JSON
     if (!this.mode_.reuse) this.mode_.shadow = false; // shadow hanya bermakna kalau ada reuse
     this.mode_.variant = this.mode_.reuse
       ? `L${(this.cfg_.memoLifetimeMs ?? BRIDGE_DEFAULT_MEMO_LIFETIME_MS) / 1000}s,` +
