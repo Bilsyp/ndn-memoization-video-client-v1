@@ -38,10 +38,25 @@ Alamat diatur dari form di header halaman dan disimpan di `localStorage` browser
 
 **Save & reconnect** menyimpan lalu me-reload halaman; **Reset** kembali ke default.
 
-> Halaman yang dibuka lewat **HTTPS** (mis. Vercel) tidak boleh membuka `ws://` (mixed
-> content). Pakai `wss://` untuk router dan bridge, atau jalankan lewat `npm run dev`
-> (`http://localhost`). Badge status di kanan atas menunjukkan router yang benar-benar
-> dipakai; kalau tertulis `(auto)`, client tersambung ke testbed, bukan router lab.
+### Halaman HTTPS (mis. Vercel) wajib `wss://`
+
+Browser memblokir `ws://` dari halaman HTTPS (*mixed content*), kecuali ke `localhost` /
+`127.0.0.1`. Karena itu, kalau halaman dibuka lewat HTTPS:
+
+- Form **menolak** menyimpan alamat `ws://` dan menyarankan versi `wss://`-nya.
+- Alamat `ws://` yang sudah tersimpan (atau default) ditandai merah saat halaman dibuka.
+- Router `ws://` **tidak** dicoba dan **tidak** jatuh diam-diam ke testbed; badge status
+  menampilkan "Router ws:// diblokir di HTTPS, isi wss://". (Mengosongkan kolom router tetap
+  boleh, artinya sengaja memakai autoconfig.)
+- Socket bridge `ws://` tidak dibuka; keputusan mode PPO jatuh ke jalur fallback.
+
+Supaya mode PPO dan router lab bisa dipakai dari HTTPS, router (NFD WebSocket) dan
+`ndn-bridge-server` harus bisa diakses lewat `wss://` dengan sertifikat yang dipercaya
+browser, dan nama host di alamat harus cocok dengan sertifikatnya. Lewat `npm run dev`
+(`http://localhost`) `ws://` tetap boleh dipakai seperti biasa.
+
+Badge status di kanan atas menunjukkan router yang benar-benar dipakai; kalau tertulis
+`(auto)`, client tersambung ke testbed, bukan router lab.
 
 ## Mode eksperimen
 

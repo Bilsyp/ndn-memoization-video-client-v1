@@ -59,7 +59,7 @@ import { MemoStatsManager } from "../monitors/MemoStatsManager";
 import { LatencyMonitor } from "../monitors/LatencyMonitor";
 import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
-import { getEndpoint } from "../config/endpoints";
+import { blockedReason, getEndpoint } from "../config/endpoints";
 
 // =============================================================================
 // KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
@@ -1072,6 +1072,13 @@ export default class NdnAiAbrManagerv6 {
   }
 
   _initBridgeSocket() {
+    // Halaman HTTPS + bridge ws:// -> browser memblokir. Tanpa socket, _send() gagal dan
+    // keputusan jatuh ke jalur fallback; errornya jelas di console + form header.
+    const blocked = blockedReason(this.cfg_.wsUrl);
+    if (blocked) {
+      console.error(`[ABR-v6] ❌ AI Bridge ${this.cfg_.wsUrl} tidak dibuka: ${blocked}`);
+      return;
+    }
     this.bridgeSocket_ = new WebSocket(this.cfg_.wsUrl);
     this.bridgeSocket_.onopen = () => {
       console.log("[ABR-v6] ✅ Connected to AI Bridge");

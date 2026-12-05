@@ -1,6 +1,6 @@
 import { connectToNetwork, connectToRouter } from "@ndn/autoconfig";
 import { H3Transport } from "@ndn/quic-transport";
-import { getEndpoint } from "../config/endpoints";
+import { blockedReason, getEndpoint } from "../config/endpoints";
 
 /**
  * Koneksi ke jaringan NDN.
@@ -50,6 +50,16 @@ function setStatus(state, text) {
 
 async function doConnect(preferManual) {
   const router = getEndpoint("router");
+
+  // Halaman HTTPS + router ws:// -> pasti diblokir browser. Jangan jatuh diam-diam ke
+  // testbed (data eksperimen jadi lewat router lain); minta user mengisi wss://.
+  const blocked = preferManual && router ? blockedReason(router) : null;
+  if (blocked) {
+    console.error(`[NDN] Router ${router} tidak dipakai: ${blocked}`);
+    setStatus("error", "Router ws:// diblokir di HTTPS, isi wss://");
+    throw new Error(blocked);
+  }
+
   setStatus("connecting", "Menghubungkan…");
 
   if (preferManual && router) {

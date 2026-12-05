@@ -7,6 +7,10 @@
  * Kalau key belum ada di localStorage, dipakai `fallback`. Form #endpoint-form di header
  * menulis ke sini lalu me-reload halaman, supaya face NDN, socket bridge, dan run lama
  * dibuang dan run berikutnya bersih di alamat yang baru.
+ *
+ * Di halaman HTTPS, ws:// ke host selain loopback ditolak (mixed content): form tidak mau
+ * menyimpannya, nilai lama ditandai merah, router tidak jatuh diam-diam ke testbed, dan
+ * socket bridge tidak dibuka. Lihat blockedReason().
  */
 
 export const ENDPOINTS = Object.freeze({
@@ -36,6 +40,38 @@ function spec(name) {
   const s = ENDPOINTS[name];
   if (!s) throw new Error(`Endpoint tidak dikenal: ${name}`);
   return s;
+}
+
+// =============================================================================
+// Mixed content: halaman HTTPS tidak boleh membuka ws:// (kecuali ke loopback)
+// =============================================================================
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** true kalau halaman ini dibuka lewat HTTPS (mis. Vercel). */
+export function isSecurePage() {
+  return typeof location !== "undefined" && location.protocol === "https:";
+}
+
+/**
+ * Alasan URL ini pasti diblokir browser, atau null kalau boleh.
+ * Browser memblokir ws:// dari halaman HTTPS, kecuali ke localhost / 127.0.0.1 / [::1].
+ * @param {string} url
+ * @returns {string|null}
+ */
+export function blockedReason(url) {
+  if (!url || !isSecurePage()) return null;
+  let uri;
+  try {
+    uri = new URL(url);
+  } catch {
+    return null;
+  }
+  if (uri.protocol !== "ws:") return null;
+  if (LOOPBACK_HOSTS.has(uri.hostname) || uri.hostname.endsWith(".localhost"))
+    return null;
+  uri.protocol = "wss:";
+  return `This page is served over HTTPS, so the browser blocks ws://. Use wss://, e.g. ${uri.toString()}`;
 }
 
 /** @param {"router"|"bridge"} name @returns {string} */
@@ -83,7 +119,10 @@ export function normalizeEndpoint(name, input) {
     };
   }
   if (!uri.hostname) return { ok: false, error: "Host is missing." };
-  return { ok: true, url: uri.toString() };
+  const url = uri.toString();
+  const blocked = blockedReason(url);
+  if (blocked) return { ok: false, error: blocked };
+  return { ok: true, url };
 }
 
 export function setEndpoint(name, url) {
@@ -140,14 +179,23 @@ export function initEndpointForm() {
     f.input.value = url;
     f.input.placeholder = ENDPOINTS[f.name].allowEmpty
       ? "empty = auto-discover"
-      : ENDPOINTS[f.name].fallback;
-    showHint(
-      f,
-      canStore
-        ? STATUS_TEXT[f.name](isEndpointSaved(f.name), url)
-        : "localStorage is unavailable, so this will not be saved.",
-      !canStore,
-    );
+      : isSecurePage()
+        ? "wss://host:port/ws/"
+        : ENDPOINTS[f.name].fallback;
+    const blocked = blockedReason(url);
+    if (blocked) {
+      // Nilai tersimpan / default yang tidak akan pernah tersambung di halaman HTTPS
+      f.input.setAttribute("aria-invalid", "true");
+      showHint(f, blocked, true);
+    } else {
+      showHint(
+        f,
+        canStore
+          ? STATUS_TEXT[f.name](isEndpointSaved(f.name), url)
+          : "localStorage is unavailable, so this will not be saved.",
+        !canStore,
+      );
+    }
     f.input.addEventListener("input", () =>
       f.input.removeAttribute("aria-invalid"),
     );
@@ -164,6 +212,7 @@ export function initEndpointForm() {
     for (const { f, res } of results) {
       if (res.ok) {
         f.input.removeAttribute("aria-invalid");
+        showHint(f, "OK."); // hapus pesan error lama kalau kolom ini sudah benar
       } else {
         f.input.setAttribute("aria-invalid", "true");
         showHint(f, res.error, true);
