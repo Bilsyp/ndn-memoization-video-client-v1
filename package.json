@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ndn/autoconfig": "^0.0.20250307",
+    "@ndn/endpoint": "^0.0.20250307",
     "@ndn/fileserver": "^0.0.20250307",
     "@ndn/packet": "^0.0.20250307",
     "@ndn/quic-transport": "^0.0.20250307",

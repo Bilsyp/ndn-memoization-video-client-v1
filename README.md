@@ -98,6 +98,7 @@ src/
     ├── MemoStatsManager.js  # decision reuse
     └── QoEMonitor.js
 archive/                     # kode lama yang tidak di-import lagi (lihat archive/README.md)
+public/favicon.svg           # disalin apa adanya ke dist/
 index.html                   # layout halaman (Tailwind)
 vite.config.js
 ```
