@@ -6,6 +6,8 @@
  *   V42_B     PPO + Gov          (abr-ndnv6 mode B)   via NDN
  *   V42_C     PPO + Reuse        (abr-ndnv6 mode C)   via NDN
  *   V42_D     Full               (abr-ndnv6 mode D)   via NDN
+ *   V42_A_LOCAL  PPO murni · client ONNX (abr-ndnv6 mode AL) via NDN — inferensi di browser, tanpa bridge
+ *   V42_B_LOCAL  PPO + Gov · client ONNX (abr-ndnv6 mode BL) via NDN — inferensi di browser, tanpa bridge
  *   RATE      Rate-based         (abr-ndnv6 mode R)   via NDN  — tanpa RL, tanpa bridge (= sim rate@nogov)
  *   RATE_GOV  Rate-based + Gov   (abr-ndnv6 mode RG)  via NDN  — tanpa RL, tanpa bridge (= sim rate@gov)
  *   BUFFER    Buffer-based       (abr-ndnv6 mode BB)  via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
@@ -84,6 +86,19 @@ export const PLAYER_MODES = {
     transport: "ndn",
     family: "v6",
     create: v6("D"),
+  },
+  // PPO V42 versi client: model ONNX dijalankan di browser (onnxruntime-web), bridge tidak dipakai.
+  V42_A_LOCAL: {
+    label: "V42 · PPO murni (client ONNX)",
+    transport: "ndn",
+    family: "v6",
+    create: v6("AL"),
+  },
+  V42_B_LOCAL: {
+    label: "V42 · PPO + Gov (client ONNX)",
+    transport: "ndn",
+    family: "v6",
+    create: v6("BL"),
   },
   // Ablation tanpa RL: pengusul rate-based + governor V41c yang sama dengan mode B/D.
   // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.

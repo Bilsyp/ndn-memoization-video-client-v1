@@ -165,6 +165,10 @@
                 <option value="V42_C">C: PPO + reuse</option>
                 <option value="V42_D">D: PPO + governor + reuse</option>
               </optgroup>
+              <optgroup label="PPO V42 · client (ONNX in browser, no bridge)">
+                <option value="V42_A_LOCAL">AL: PPO only (client)</option>
+                <option value="V42_B_LOCAL">BL: PPO + governor (client)</option>
+              </optgroup>
               <optgroup label="Ablation · without RL">
                 <option value="RATE">R: Rate-based</option>
                 <option value="BUFFER">BB: Buffer-based</option>
@@ -420,7 +424,7 @@
           </div>
         </article>
 
-        <!-- Governor (GovernorMonitor) — aktif di mode B, D & RG -->
+        <!-- Governor (GovernorMonitor) — aktif di mode B, D, BL & RG -->
         <article
           class="bg-[var(--panel)] border border-[var(--rule)] rounded-lg p-5 flex flex-col gap-4"
         >
@@ -428,7 +432,7 @@
             <div>
               <h2 class="text-base font-semibold">Governor</h2>
               <p id="gov-val-status" class="text-xs text-[var(--muted)]">
-                Starts with a run in mode B, D or RG
+                Starts with a run in mode B, D, BL or RG
               </p>
             </div>
             <button

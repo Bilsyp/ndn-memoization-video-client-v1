@@ -27,6 +27,8 @@
  *   B   PPO + Gov         v42_gov_s42   governor full  reuse off
  *   C   PPO + Reuse       v42_pure_s42  governor none  reuse on   shadow on
  *   D   Full (default)    v42_gov_s42   governor full  reuse on   shadow on
+ *   AL  PPO murni · client  v42_pure_s42  governor none  ONNX di browser (tanpa bridge)
+ *   BL  PPO + Gov · client  v42_gov_s42   governor full  ONNX di browser (tanpa bridge)
  *   R   Rate-based        (tanpa RL)    governor none  reuse off   = ModelV42 spec rate@nogov
  *   RG  Rate-based + Gov  (tanpa RL)    governor full  reuse off   = ModelV42 spec rate@gov
  *   BB  Buffer-based      (tanpa RL)    governor none  reuse off   = ModelV42 spec buffer@nogov
@@ -40,8 +42,8 @@
  * Tidak membuka WebSocket ke bridge dan tidak memakai memo, jadi bridge / inference server tidak
  * dibutuhkan. Satu keputusan per segmen video, memakai tangga bitrate kontrak (sama dengan sim).
  *
- * Inferensi lokal (ONNX di browser) — ?infer=local
- *   Mode PPO (A/B/C/D) memanggil model V42 .onnx lewat onnxruntime-web di client sendiri, TANPA
+ * Inferensi lokal (ONNX di browser) — mode AL / BL, atau ?infer=local pada mode A–D
+ *   Mode PPO memanggil model V42 .onnx lewat onnxruntime-web di client sendiri, TANPA
  *   bridge / WebSocket / inference server / memo. Governor, estimator & obs tetap kode yang sama.
  *   Karena tidak ada bridge, reuse & shadow dimatikan (C/D berperilaku seperti A/B). Default
  *   (?infer=bridge atau tanpa parameter) = jalur lama, tidak berubah. File model: public/models/v42.
@@ -165,6 +167,25 @@ export const MODES = Object.freeze({
     governor: "full",
     reuse: true,
     shadow: true,
+  },
+  // PPO V42 dijalankan di client (ONNX, onnxruntime-web): tanpa bridge / memo / reuse.
+  AL: {
+    label: "PPO murni · client ONNX",
+    policy: "ppo",
+    modelVersion: "v42_pure_s42",
+    inference: "local",
+    governor: "none",
+    reuse: false,
+    shadow: false,
+  },
+  BL: {
+    label: "PPO + Gov · client ONNX",
+    policy: "ppo",
+    modelVersion: "v42_gov_s42",
+    inference: "local",
+    governor: "full",
+    reuse: false,
+    shadow: false,
   },
   R: {
     label: "Rate-based",
@@ -514,7 +535,7 @@ export default class NdnAiAbrManagerv6 {
    * @param {shaka.Player} player
    * @param {object} ndnPlugin
    * @param {object} [options]
-   * @param {"A"|"B"|"C"|"D"|"R"|"RG"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
+   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"|"R"|"RG"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
    * @param {object} [options.overrides]        override field mode (modelVersion, governor, reuse, shadow)
    * @param {object} [options.config]           override DEFAULTS (wsUrl, shadowRate, memoLifetimeMs, ...)
    * @param {string} [options.runId]

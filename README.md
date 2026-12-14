@@ -129,6 +129,8 @@ Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transpor
 | `V42_B` | B: PPO + governor | `abr-ndnv6` | ya |
 | `V42_C` | C: PPO + reuse | `abr-ndnv6` | ya |
 | `V42_D` | D: PPO + governor + reuse | `abr-ndnv6` | ya |
+| `V42_A_LOCAL` | AL: PPO saja, ONNX di client | `abr-ndnv6` | tidak |
+| `V42_B_LOCAL` | BL: PPO + governor, ONNX di client | `abr-ndnv6` | tidak |
 | `RATE` | R: rate-based | `abr-ndnv6` | tidak |
 | `BUFFER` | BB: buffer-based | `abr-ndnv6` | tidak |
 | `RATE_GOV` | RG: rate-based + governor | `abr-ndnv6` | tidak |
@@ -142,7 +144,8 @@ Parameter URL:
 
 ### Inferensi lokal (ONNX di browser)
 
-Tambahkan `?infer=local` (mis. `?abr=B&infer=local`) supaya model V42 dijalankan langsung di
+Pilih `AL` / `BL` di dropdown Experiment mode (`?mode=V42_A_LOCAL` / `V42_B_LOCAL`), atau tambahkan
+`?infer=local` pada URL mode A–D (mis. `?abr=B&infer=local`), supaya model V42 dijalankan langsung di
 browser lewat `onnxruntime-web` (`src/abr/onnx-policy.js`), tanpa bridge, WebSocket, atau
 inference server. Obs, governor V41c, dan estimator tetap kode yang sama; hanya sumber aksi yang
 berubah (`source: "onnx"` di export). Reuse/shadow otomatis mati karena memo bergantung pada bridge.
