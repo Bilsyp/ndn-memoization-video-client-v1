@@ -140,6 +140,16 @@ Parameter URL:
 - `?shadow=0..1` — fraksi keputusan reuse yang dicek ulang ke AI (mode C/D).
 - `?lifetime=<detik>` — umur memo yang diminta ke bridge (0,5–600).
 
+### Inferensi lokal (ONNX di browser)
+
+Tambahkan `?infer=local` (mis. `?abr=B&infer=local`) supaya model V42 dijalankan langsung di
+browser lewat `onnxruntime-web` (`src/abr/onnx-policy.js`), tanpa bridge, WebSocket, atau
+inference server. Obs, governor V41c, dan estimator tetap kode yang sama; hanya sumber aksi yang
+berubah (`source: "onnx"` di export). Reuse/shadow otomatis mati karena memo bergantung pada bridge.
+Tanpa parameter (atau `?infer=bridge`) jalur lama tidak berubah. File model ada di
+`public/models/v42/` (salinan `ndn-rl/models/v42/deploy`; ganti file ini kalau model di-retrain).
+Runtime WASM (~15 MB) hanya diunduh saat mode lokal dipakai.
+
 ## Data hasil run
 
 - **Export run as JSON** — ringkasan run: mode, snapshot panel Configuration saat run dimulai
