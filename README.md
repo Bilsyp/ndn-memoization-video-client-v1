@@ -123,17 +123,20 @@ Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transpor
   Configuration terbuka. Mode tetap tercatat di `?mode=`, jadi setelah router disimpan run
   itu langsung jalan.
 
-| Key | Mode | ABR | Bridge |
+Format label: `[Pemilih] · [Jalur]`, `+G` = pakai pengaman (governor). Jalur: Server (inference
+server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Lokal (ONNX di browser).
+
+| Key | Label (dropdown) | ABR | Bridge |
 |---|---|---|---|
-| `V42_A` | A: PPO saja | `abr-ndnv6` | ya |
-| `V42_B` | B: PPO + governor | `abr-ndnv6` | ya |
-| `V42_C` | C: PPO + reuse | `abr-ndnv6` | ya |
-| `V42_D` | D: PPO + governor + reuse | `abr-ndnv6` | ya |
-| `V42_A_LOCAL` | AL: PPO saja, ONNX di client | `abr-ndnv6` | tidak |
-| `V42_B_LOCAL` | BL: PPO + governor, ONNX di client | `abr-ndnv6` | tidak |
-| `RATE` | R: rate-based | `abr-ndnv6` | tidak |
-| `BUFFER` | BB: buffer-based | `abr-ndnv6` | tidak |
-| `RATE_GOV` | RG: rate-based + governor | `abr-ndnv6` | tidak |
+| `V42_A` | PPO · Server | `abr-ndnv6` | ya |
+| `V42_B` | PPO+G · Server | `abr-ndnv6` | ya |
+| `V42_C` | PPO · NDN | `abr-ndnv6` | ya |
+| `V42_D` | PPO+G · NDN | `abr-ndnv6` | ya |
+| `V42_A_LOCAL` | PPO · Lokal | `abr-ndnv6` | tidak |
+| `V42_B_LOCAL` | PPO+G · Lokal | `abr-ndnv6` | tidak |
+| `RATE` | Rate | `abr-ndnv6` | tidak |
+| `BUFFER` | Buffer | `abr-ndnv6` | tidak |
+| `RATE_GOV` | Rate+G | `abr-ndnv6` | tidak |
 | `NDN_RL` | Legacy V39 | `abr-ndnv4` | ya (`wss://bridge.ryvo.fun/ws/`, hardcode) |
 
 Parameter URL:

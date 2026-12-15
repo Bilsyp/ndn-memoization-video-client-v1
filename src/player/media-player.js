@@ -64,38 +64,38 @@ const v6 = (mode) => (player, runId) =>
 
 export const PLAYER_MODES = {
   V42_A: {
-    label: "V42 · PPO murni",
+    label: "PPO · Server",
     transport: "ndn",
     family: "v6",
     create: v6("A"),
   },
   V42_B: {
-    label: "V42 · PPO + Gov",
+    label: "PPO+G · Server",
     transport: "ndn",
     family: "v6",
     create: v6("B"),
   },
   V42_C: {
-    label: "V42 · PPO + Reuse",
+    label: "PPO · NDN",
     transport: "ndn",
     family: "v6",
     create: v6("C"),
   },
   V42_D: {
-    label: "V42 · Full (Gov + Reuse)",
+    label: "PPO+G · NDN",
     transport: "ndn",
     family: "v6",
     create: v6("D"),
   },
   // PPO V42 versi client: model ONNX dijalankan di browser (onnxruntime-web), bridge tidak dipakai.
   V42_A_LOCAL: {
-    label: "V42 · PPO murni (client ONNX)",
+    label: "PPO · Lokal",
     transport: "ndn",
     family: "v6",
     create: v6("AL"),
   },
   V42_B_LOCAL: {
-    label: "V42 · PPO + Gov (client ONNX)",
+    label: "PPO+G · Lokal",
     transport: "ndn",
     family: "v6",
     create: v6("BL"),
@@ -103,19 +103,19 @@ export const PLAYER_MODES = {
   // Ablation tanpa RL: pengusul rate-based + governor V41c yang sama dengan mode B/D.
   // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.
   RATE: {
-    label: "Rate-based",
+    label: "Rate",
     transport: "ndn",
     family: "v6",
     create: v6("R"),
   },
   RATE_GOV: {
-    label: "Rate-based + Gov",
+    label: "Rate+G",
     transport: "ndn",
     family: "v6",
     create: v6("RG"),
   },
   BUFFER: {
-    label: "Buffer-based",
+    label: "Buffer",
     transport: "ndn",
     family: "v6",
     create: v6("BB"),
