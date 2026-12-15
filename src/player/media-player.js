@@ -89,13 +89,13 @@ export const PLAYER_MODES = {
   },
   // PPO V42 versi client: model ONNX dijalankan di browser (onnxruntime-web), bridge tidak dipakai.
   V42_A_LOCAL: {
-    label: "PPO · Lokal",
+    label: "PPO · Browser",
     transport: "ndn",
     family: "v6",
     create: v6("AL", "V42_A_LOCAL"),
   },
   V42_B_LOCAL: {
-    label: "PPO+G · Lokal",
+    label: "PPO+G · Browser",
     transport: "ndn",
     family: "v6",
     create: v6("BL", "V42_B_LOCAL"),
@@ -402,7 +402,7 @@ function resetAbrPanels(abr, runId) {
   } else {
     GovernorMonitor.showUnavailable(
       "Not used in this mode",
-      "Modes without +G (PPO · Server/NDN/Lokal, Rate, Buffer) and the legacy V39 player do not run the V42 governor.",
+      "Modes without +G (PPO · Server/NDN/Browser, Rate, Buffer) and the legacy V39 player do not run the V42 governor.",
     );
   }
 }
@@ -443,7 +443,12 @@ export function downloadRun() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `run_${summary.run.runId}.json`;
+  // Nama file mengikuti label mode: run_PPO+G_Browser_<waktu>.json (runId = <key>-<waktu>)
+  const slug = String(summary.run.label ?? summary.run.modeKey)
+    .replace(/\s*·\s*/g, "_")
+    .replace(/[^\w+\-]+/g, "-");
+  const stamp = String(summary.run.runId).split("-").slice(1).join("-");
+  a.download = `run_${slug}_${stamp || summary.run.runId}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

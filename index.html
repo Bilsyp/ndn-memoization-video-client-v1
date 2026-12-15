@@ -148,7 +148,7 @@
             >
             <!--
               Format label: [Pemilih] · [Jalur], +G = pakai pengaman (governor). Jalur: Server = keputusan
-              dihitung inference server lewat bridge, NDN = dipakai ulang lewat memo NDN, Lokal = ONNX di
+              dihitung inference server lewat bridge, NDN = dipakai ulang lewat memo NDN, Browser = ONNX di
               browser. Dua grup pertama: semuanya abr-ndnv6, satu sumber video ndn:/
               yang sama, beda hanya pengusul / governor / reuse. Grup terakhir di luar ablation
               (tetap lewat NDN; jalur HTTP & ABR bawaan Shaka sudah dihapus).
@@ -166,8 +166,8 @@
                 <option value="V42_B">PPO+G · Server</option>
                 <option value="V42_C">PPO · NDN</option>
                 <option value="V42_D">PPO+G · NDN</option>
-                <option value="V42_A_LOCAL">PPO · Lokal</option>
-                <option value="V42_B_LOCAL">PPO+G · Lokal</option>
+                <option value="V42_A_LOCAL">PPO · Browser</option>
+                <option value="V42_B_LOCAL">PPO+G · Browser</option>
               </optgroup>
               <optgroup label="Pembanding (tanpa RL)">
                 <option value="RATE">Rate</option>
@@ -418,13 +418,13 @@
             aria-label="Agreement events"
           >
             <span class="text-gray-500 text-[11px] italic"
-              >Shown in PPO · NDN and PPO+G · NDN, and in · Lokal modes with ?shadow=, each time a reused decision is checked
+              >Shown in PPO · NDN and PPO+G · NDN, and in · Browser modes with ?shadow=, each time a reused decision is checked
               against AI.</span
             >
           </div>
         </article>
 
-        <!-- Governor (GovernorMonitor) — aktif di mode +G (PPO+G · Server/NDN/Lokal, Rate+G) -->
+        <!-- Governor (GovernorMonitor) — aktif di mode +G (PPO+G · Server/NDN/Browser, Rate+G) -->
         <article
           class="bg-[var(--panel)] border border-[var(--rule)] rounded-lg p-5 flex flex-col gap-4"
         >

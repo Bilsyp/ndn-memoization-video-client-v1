@@ -138,7 +138,7 @@ export const CONTRACT = Object.freeze({
 export const MODES = Object.freeze({
   A: {
     label: "PPO · Server",
-    route: "server", // jalur keputusan: server | ndn | local | null (heuristik)
+    route: "server", // jalur keputusan: server | ndn | browser | null (heuristik)
     policy: "ppo",
     modelVersion: "v42_pure_s42",
     governor: "none",
@@ -174,8 +174,8 @@ export const MODES = Object.freeze({
   },
   // PPO V42 dijalankan di client (ONNX, onnxruntime-web): tanpa bridge / memo / reuse.
   AL: {
-    label: "PPO · Lokal",
-    route: "local",
+    label: "PPO · Browser",
+    route: "browser",
     policy: "ppo",
     modelVersion: "v42_pure_s42",
     inference: "local",
@@ -184,8 +184,8 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   BL: {
-    label: "PPO+G · Lokal",
-    route: "local",
+    label: "PPO+G · Browser",
+    route: "browser",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
     inference: "local",
@@ -571,7 +571,7 @@ export default class NdnAiAbrManagerv6 {
         : null;
     if (this.mode_.inference === "local") {
       this.mode_.reuse = false; // memo tidak dipakai (shadow tetap boleh, opt-in)
-      this.mode_.route = "local"; // juga berlaku untuk A–D + ?infer=local
+      this.mode_.route = "browser"; // juga berlaku untuk A–D + ?infer=local
     }
     // Prioritas: options.config > URL (?shadow, ?lifetime) > panel Configuration > DEFAULTS
     this.cfg_ = {

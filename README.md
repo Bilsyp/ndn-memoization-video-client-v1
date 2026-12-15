@@ -123,12 +123,12 @@ Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transpor
   Configuration terbuka. Mode tetap tercatat di `?mode=`, jadi setelah router disimpan run
   itu langsung jalan.
 
-Export JSON run memakai nama yang sama: `abr.meta.modeLabel`, `abr.stats.modeLabel`, `mode_label` dan
-`route` (`server` | `ndn` | `local`) di tiap keputusan, `abr.meta.playerMode` (key dropdown). `mode.key`
+Nama file download mengikuti label: `run_PPO+G_Browser_<waktu>.json`, `run_Rate+G_<waktu>.json`. Export JSON run memakai nama yang sama: `abr.meta.modeLabel`, `abr.stats.modeLabel`, `mode_label` dan
+`route` (`server` | `ndn` | `browser`) di tiap keputusan, `abr.meta.playerMode` (key dropdown). `mode.key`
 (A/B/C/D/AL/BL/R/RG/BB) tetap ada sebagai kode internal, dan `?abr=` masih memakai kode itu.
 
 Format label: `[Pemilih] · [Jalur]`, `+G` = pakai pengaman (governor). Jalur: Server (inference
-server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Lokal (ONNX di browser).
+server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Browser (ONNX di browser).
 
 | Key | Label (dropdown) | ABR | Bridge |
 |---|---|---|---|
@@ -136,8 +136,8 @@ server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Lokal (ONNX di
 | `V42_B` | PPO+G · Server | `abr-ndnv6` | ya |
 | `V42_C` | PPO · NDN | `abr-ndnv6` | ya |
 | `V42_D` | PPO+G · NDN | `abr-ndnv6` | ya |
-| `V42_A_LOCAL` | PPO · Lokal | `abr-ndnv6` | tidak |
-| `V42_B_LOCAL` | PPO+G · Lokal | `abr-ndnv6` | tidak |
+| `V42_A_LOCAL` | PPO · Browser | `abr-ndnv6` | tidak |
+| `V42_B_LOCAL` | PPO+G · Browser | `abr-ndnv6` | tidak |
 | `RATE` | Rate | `abr-ndnv6` | tidak |
 | `BUFFER` | Buffer | `abr-ndnv6` | tidak |
 | `RATE_GOV` | Rate+G | `abr-ndnv6` | tidak |
