@@ -8,8 +8,8 @@
  *   V42_D     Full               (abr-ndnv6 mode D)   via NDN
  *   V42_A_LOCAL  PPO murni · client ONNX (abr-ndnv6 mode AL) via NDN — inferensi di browser, tanpa bridge
  *   V42_B_LOCAL  PPO + Gov · client ONNX (abr-ndnv6 mode BL) via NDN — inferensi di browser, tanpa bridge
- *   RATE      Rate-based         (abr-ndnv6 mode R)   via NDN  — tanpa RL, tanpa bridge (= sim rate@nogov)
- *   RATE_GOV  Rate-based + Gov   (abr-ndnv6 mode RG)  via NDN  — tanpa RL, tanpa bridge (= sim rate@gov)
+ *   RATE      Rate-based         (abr-rate-based, tanpa governor) via NDN — tanpa RL, tanpa bridge (= sim rate@nogov)
+ *   RATE_GOV  Rate-based + Gov   (abr-rate-based, governor V41c)  via NDN — tanpa RL, tanpa bridge (= sim rate@gov)
  *   BUFFER    Buffer-based       (abr-ndnv6 mode BB)  via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
  *
  *   Ablation (R, BB, A, RG, B, C, D) = semua mode v6 di atas, pengolahan keputusan sesuai
@@ -17,8 +17,8 @@
  *   NDN_RL                    legacy V39 + v4 (abr-ndnv4)
  *
  * SATU SUMBER VIDEO: semua mode memuat manifest yang sama (MANIFEST_URI, ndn:/...). Jalur HTTP
- * dan ABR bawaan Shaka (SimpleAbrManager / BufferBasedManager) sudah dihapus; rate-based dan
- * buffer-based untuk ablation ada di abr-ndnv6 (mode R / RG / BB).
+ * dan ABR bawaan Shaka (SimpleAbrManager / BufferBasedManager) sudah dihapus; rate-based ada di
+ * abr-rate-based.js, buffer-based di abr-ndnv6 (mode BB). Tiap manager punya abrFactory sendiri (di bawah).
  * Memilih mode di dropdown juga menulis ?mode=<KEY> ke URL (parameter lain, mis. ?shadow= /
  * ?lifetime=, dipertahankan), jadi reload / salin URL mengulang mode yang sama.
  *
@@ -44,6 +44,7 @@ import { getEndpoint, getRouterFallback } from "../config/endpoints";
 import { getSettings } from "../config/settings";
 import NdnAbrV4 from "../abr/abr-ndnv4.js";
 import NdnAbrV6 from "../abr/abr-ndnv6.js";
+import RateBasedAbr from "../abr/abr-rate-based.js";
 import { QoEMonitor } from "../monitors/QoEMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
@@ -59,8 +60,13 @@ const STREAMING_CONFIG = {
   bufferBehind: 30,
 };
 
+// ---- ABR factory per manager: dipanggil lewat player.configure({ abrFactory }) ----
+// Tiap family manager punya factory sendiri; PLAYER_MODES hanya memilih factory yang dipakai.
 const v6 = (mode, modeKey) => (player, runId) =>
   new NdnAbrV6(player, shakaNDN, { mode, runId, modeKey });
+
+const rateBased = (withGovernor, modeKey) => (player, runId) =>
+  new RateBasedAbr(player, { withGovernor, runId, modeKey });
 
 export const PLAYER_MODES = {
   V42_A: {
@@ -100,19 +106,19 @@ export const PLAYER_MODES = {
     family: "v6",
     create: v6("BL", "V42_B_LOCAL"),
   },
-  // Ablation tanpa RL: pengusul rate-based + governor V41c yang sama dengan mode B/D.
+  // Ablation tanpa RL: manager rate-based sendiri (abr-rate-based.js), + governor V41c yang sama dengan mode B/D.
   // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.
   RATE: {
     label: "Rate",
     transport: "ndn",
-    family: "v6",
-    create: v6("R", "RATE"),
+    family: "rate",
+    create: rateBased(false, "RATE"),
   },
   RATE_GOV: {
     label: "Rate+G",
     transport: "ndn",
-    family: "v6",
-    create: v6("RG", "RATE_GOV"),
+    family: "rate",
+    create: rateBased(true, "RATE_GOV"),
   },
   BUFFER: {
     label: "Buffer",

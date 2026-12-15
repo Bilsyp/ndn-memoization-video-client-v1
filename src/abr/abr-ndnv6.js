@@ -9,7 +9,6 @@
  *        │
  *        ├─ PANIC (buffer <= 5.1s, kalau governor bukan "none") ──► index 0
  *        │
- *        ├─ policy "rate"  : usulan = rate-based (est × 0.9)          (identik ModelV42.rate_based_policy)
  *        ├─ policy "buffer": usulan = buffer-based (reservoir 5 s,     (identik ModelV42.buffer_based_policy)
  *        │                   cushion 15 s)
  *        │                   heuristik: tanpa bridge, tanpa memo ─► GOVERNOR (mode) ─► switch
@@ -22,21 +21,19 @@
  *        │
  *        └─ usulan ─► GOVERNOR V41c (mode full | panic | none) ─► switch
  *
- * Mode eksperimen (PROJECT_CONTEXT §6), pilih lewat options.mode atau URL ?abr=A|B|C|D|R|RG|BB:
+ * Mode eksperimen (PROJECT_CONTEXT §6), pilih lewat options.mode atau URL ?abr=A|B|C|D|AL|BL|BB:
  *   A   PPO murni         v42_pure_s42  governor none  reuse off
  *   B   PPO + Gov         v42_gov_s42   governor full  reuse off
  *   C   PPO + Reuse       v42_pure_s42  governor none  reuse on   shadow on
  *   D   Full (default)    v42_gov_s42   governor full  reuse on   shadow on
  *   AL  PPO murni · client  v42_pure_s42  governor none  ONNX di browser (tanpa bridge)
  *   BL  PPO + Gov · client  v42_gov_s42   governor full  ONNX di browser (tanpa bridge)
- *   R   Rate-based        (tanpa RL)    governor none  reuse off   = ModelV42 spec rate@nogov
- *   RG  Rate-based + Gov  (tanpa RL)    governor full  reuse off   = ModelV42 spec rate@gov
  *   BB  Buffer-based      (tanpa RL)    governor none  reuse off   = ModelV42 spec buffer@nogov
  *
- * Mode heuristik (R / RG / BB) — satu sumber video NDN yang sama dengan A–D, pengolahan keputusan
+ * (Rate / Rate+G dipisah ke abr-rate-based.js, memakai CONTRACT & fungsi murni dari file ini.)
+ *
+ * Mode heuristik (BB) — satu sumber video NDN yang sama dengan A–D, pengolahan keputusan
  * mengikuti algoritmanya masing-masing:
- *   R/RG : bitrate tertinggi yang <= RATE_BASED_FACTOR × estimasi EWMA (estimator yang sama
- *          dengan PPO & governor).
  *   BB   : bitrate dari isi buffer saja: <= 5 s -> 0, >= 20 s -> tertinggi, linear di antaranya.
  *          Sengaja TIDAK dipasangkan dengan governor (aturan governor juga berbasis buffer).
  * Tidak membuka WebSocket ke bridge dan tidak memakai memo, jadi bridge / inference server tidak
@@ -117,7 +114,7 @@ export const CONTRACT = Object.freeze({
   GOV_EST_FLOOR: 0.1,
 
   // Pengusul heuristik — WAJIB sama dengan ModelV42 (contract.json -> "heuristics")
-  RATE_BASED_FACTOR: 0.9, // R/RG: bitrate <= 0.9 × estimasi
+  RATE_BASED_FACTOR: 0.9, // dipakai abr-rate-based.js: bitrate <= 0.9 × estimasi
   BBA_RESERVOIR_S: 5.0, // BB: buffer <= 5 s -> bitrate terendah
   BBA_CUSHION_S: 15.0, // BB: buffer >= 5 + 15 s -> bitrate tertinggi, linear di antaranya
 
@@ -132,7 +129,7 @@ export const CONTRACT = Object.freeze({
 });
 
 /**
- * policy: "ppo" = usulan dari model via bridge | "rate" / "buffer" = usulan heuristik lokal (tanpa RL).
+ * policy: "ppo" = usulan dari model via bridge | "buffer" = usulan heuristik lokal (tanpa RL).
  * modelVersion null = tidak ada model yang dipanggil.
  */
 export const MODES = Object.freeze({
@@ -189,24 +186,6 @@ export const MODES = Object.freeze({
     policy: "ppo",
     modelVersion: "v42_gov_s42",
     inference: "local",
-    governor: "full",
-    reuse: false,
-    shadow: false,
-  },
-  R: {
-    label: "Rate",
-    route: null,
-    policy: "rate",
-    modelVersion: null,
-    governor: "none",
-    reuse: false,
-    shadow: false,
-  },
-  RG: {
-    label: "Rate+G",
-    route: null,
-    policy: "rate",
-    modelVersion: null,
     governor: "full",
     reuse: false,
     shadow: false,
@@ -352,7 +331,6 @@ export function bufferBasedProposal(bufferS) {
 
 /** policy heuristik -> fungsi usulan dari snapshot. Nama policy = nilai `source` di log. */
 const HEURISTIC_PROPOSERS = Object.freeze({
-  rate: (snap) => rateBasedProposal(snap.estMbps),
   buffer: (snap) => bufferBasedProposal(snap.bufferS),
 });
 
@@ -544,7 +522,7 @@ export default class NdnAiAbrManagerv6 {
    * @param {shaka.Player} player
    * @param {object} ndnPlugin
    * @param {object} [options]
-   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"|"R"|"RG"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
+   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
    * @param {object} [options.overrides]        override field mode (modelVersion, governor, reuse, shadow)
    * @param {object} [options.config]           override DEFAULTS (wsUrl, shadowRate, memoLifetimeMs, ...)
    * @param {string} [options.runId]
@@ -628,7 +606,6 @@ export default class NdnAiAbrManagerv6 {
       coalesced: 0,
       ai: 0,
       onnx: 0,
-      rate: 0,
       buffer: 0,
       fallback: 0,
       panic: 0,
