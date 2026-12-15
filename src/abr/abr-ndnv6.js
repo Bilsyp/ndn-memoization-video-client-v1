@@ -559,7 +559,7 @@ export default class NdnAiAbrManagerv6 {
       this.mode_.policy === "ppo" && this.mode_.modelVersion
         ? (this.mode_.inference ?? "bridge")
         : null;
-    if (this.mode_.inference === "local") this.mode_.reuse = false; // memo & bridge tidak dipakai
+    if (this.mode_.inference === "local") this.mode_.reuse = false; // memo tidak dipakai (shadow tetap boleh, opt-in)
     // Prioritas: options.config > URL (?shadow, ?lifetime) > panel Configuration > DEFAULTS
     this.cfg_ = {
       ...DEFAULTS,
@@ -568,11 +568,15 @@ export default class NdnAiAbrManagerv6 {
       ...(options.config ?? {}),
     };
     this.cfg_.wsUrl ??= getEndpoint("bridge"); // dibaca per run, ikut tercatat di export JSON
-    if (!this.mode_.reuse) this.mode_.shadow = false; // shadow hanya bermakna kalau ada reuse
+    // shadow bermakna kalau ada reuse, atau di inferensi lokal (banding ONNX client vs model server)
+    if (!this.mode_.reuse && this.mode_.inference !== "local")
+      this.mode_.shadow = false;
     this.mode_.variant = this.mode_.reuse
       ? `L${(this.cfg_.memoLifetimeMs ?? BRIDGE_DEFAULT_MEMO_LIFETIME_MS) / 1000}s,` +
         `S${this.mode_.shadow ? this.cfg_.shadowRate : 0}`
-      : null;
+      : this.mode_.inference === "local" && this.mode_.shadow
+        ? `local,S${this.cfg_.shadowRate}`
+        : null;
 
     this.runId_ =
       options.runId ?? `${Date.now().toString(36)}-${this.mode_.key}`;
@@ -640,7 +644,13 @@ export default class NdnAiAbrManagerv6 {
             err,
           ),
         );
-    } else if (this.mode_.policy === "ppo") this._initBridgeSocket();
+    }
+    // Socket hanya dibuka kalau perlu: jalur bridge, atau shadow di inferensi lokal
+    if (
+      this.mode_.policy === "ppo" &&
+      (this.mode_.inference !== "local" || this.mode_.shadow)
+    )
+      this._initBridgeSocket();
     this._onSeeking = () => this._clearMainWait();
     this.player_
       .getMediaElement?.()
@@ -834,6 +844,9 @@ export default class NdnAiAbrManagerv6 {
       latencyMs: r.inferenceMs,
       ai: { inferenceMs: r.inferenceMs, confidence: r.confidence, margin: r.margin },
     });
+    // Shadow (opt-in, ?shadow=0..1): obs yang sama dikirim ke model server lewat bridge,
+    // lalu aksi ONNX client dibanding aksi server (paritas client vs server). Tidak memengaruhi keputusan.
+    this._maybeShadow(snap, r.action, "onnx_local");
   }
 
   /** Semua usulan lewat sini. Governor memakai state TERBARU (usulan bisa datang async). */
