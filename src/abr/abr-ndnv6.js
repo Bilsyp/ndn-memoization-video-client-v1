@@ -9,10 +9,6 @@
  *        │
  *        ├─ PANIC (buffer <= 5.1s, kalau governor bukan "none") ──► index 0
  *        │
- *        ├─ policy "buffer": usulan = buffer-based (reservoir 5 s,     (identik ModelV42.buffer_based_policy)
- *        │                   cushion 15 s)
- *        │                   heuristik: tanpa bridge, tanpa memo ─► GOVERNOR (mode) ─► switch
- *        │
  *        ├─ reuse ON : NDN memo /ndn/memo/<model>/<buf>/<tp>/br<idx>   (Interest MustBeFresh)
  *        │                hit ─► eksekusi ─► [shadow ke AI untuk agreement]
  *        ├─ bridge   : INFERENCE_REQUEST (modelVersion, lastExecIdx, runId, memoLifetimeMs)
@@ -21,23 +17,16 @@
  *        │
  *        └─ usulan ─► GOVERNOR V41c (mode full | panic | none) ─► switch
  *
- * Mode eksperimen (PROJECT_CONTEXT §6), pilih lewat options.mode atau URL ?abr=A|B|C|D|AL|BL|BB:
+ * Mode eksperimen (PROJECT_CONTEXT §6), pilih lewat options.mode atau URL ?abr=A|B|C|D|AL|BL:
  *   A   PPO murni         v42_pure_s42  governor none  reuse off
  *   B   PPO + Gov         v42_gov_s42   governor full  reuse off
  *   C   PPO + Reuse       v42_pure_s42  governor none  reuse on   shadow on
  *   D   Full (default)    v42_gov_s42   governor full  reuse on   shadow on
  *   AL  PPO murni · client  v42_pure_s42  governor none  ONNX di browser (tanpa bridge)
  *   BL  PPO + Gov · client  v42_gov_s42   governor full  ONNX di browser (tanpa bridge)
- *   BB  Buffer-based      (tanpa RL)    governor none  reuse off   = ModelV42 spec buffer@nogov
  *
- * (Rate / Rate+G dipisah ke abr-rate-based.js, memakai CONTRACT & fungsi murni dari file ini.)
- *
- * Mode heuristik (BB) — satu sumber video NDN yang sama dengan A–D, pengolahan keputusan
- * mengikuti algoritmanya masing-masing:
- *   BB   : bitrate dari isi buffer saja: <= 5 s -> 0, >= 20 s -> tertinggi, linear di antaranya.
- *          Sengaja TIDAK dipasangkan dengan governor (aturan governor juga berbasis buffer).
- * Tidak membuka WebSocket ke bridge dan tidak memakai memo, jadi bridge / inference server tidak
- * dibutuhkan. Satu keputusan per segmen video, memakai tangga bitrate kontrak (sama dengan sim).
+ * (Rate / Rate+G dipisah ke abr-rate-based.js, Buffer ke abr-buffer-based.js; keduanya memakai
+ * CONTRACT & fungsi murni dari file ini dan tidak butuh bridge.)
  *
  * Inferensi lokal (ONNX di browser) — mode AL / BL, atau ?infer=local pada mode A–D
  *   Mode PPO memanggil model V42 .onnx lewat onnxruntime-web di client sendiri, TANPA
@@ -115,8 +104,8 @@ export const CONTRACT = Object.freeze({
 
   // Pengusul heuristik — WAJIB sama dengan ModelV42 (contract.json -> "heuristics")
   RATE_BASED_FACTOR: 0.9, // dipakai abr-rate-based.js: bitrate <= 0.9 × estimasi
-  BBA_RESERVOIR_S: 5.0, // BB: buffer <= 5 s -> bitrate terendah
-  BBA_CUSHION_S: 15.0, // BB: buffer >= 5 + 15 s -> bitrate tertinggi, linear di antaranya
+  BBA_RESERVOIR_S: 5.0, // dipakai abr-buffer-based.js: buffer <= 5 s -> bitrate terendah
+  BBA_CUSHION_S: 15.0, // dipakai abr-buffer-based.js: buffer >= 5 + 15 s -> bitrate tertinggi, linear di antaranya
 
   OBS_ORDER: [
     "bufferNorm",
@@ -129,7 +118,7 @@ export const CONTRACT = Object.freeze({
 });
 
 /**
- * policy: "ppo" = usulan dari model via bridge | "buffer" = usulan heuristik lokal (tanpa RL).
+ * policy: "ppo" = usulan dari model (bridge atau ONNX di browser).
  * modelVersion null = tidak ada model yang dipanggil.
  */
 export const MODES = Object.freeze({
@@ -187,15 +176,6 @@ export const MODES = Object.freeze({
     modelVersion: "v42_gov_s42",
     inference: "local",
     governor: "full",
-    reuse: false,
-    shadow: false,
-  },
-  BB: {
-    label: "Buffer",
-    route: null,
-    policy: "buffer",
-    modelVersion: null,
-    governor: "none",
     reuse: false,
     shadow: false,
   },
@@ -315,7 +295,7 @@ export function rateBasedProposal(estMbps) {
 }
 
 /**
- * BB: index bitrate dari isi buffer (detik) saja, tanpa melihat throughput.
+ * Buffer-based: index bitrate dari isi buffer (detik) saja, tanpa melihat throughput.
  *   buffer <= reservoir (5 s)            -> 0
  *   buffer >= reservoir + cushion (20 s) -> index tertinggi
  *   di antaranya                          -> floor((B - 5) / 15 × (n - 1))
@@ -328,11 +308,6 @@ export function bufferBasedProposal(bufferS) {
   const ratio = (bufferS - CONTRACT.BBA_RESERVOIR_S) / CONTRACT.BBA_CUSHION_S;
   return Math.floor(ratio * top);
 }
-
-/** policy heuristik -> fungsi usulan dari snapshot. Nama policy = nilai `source` di log. */
-const HEURISTIC_PROPOSERS = Object.freeze({
-  buffer: (snap) => bufferBasedProposal(snap.bufferS),
-});
 
 // =============================================================================
 // GOVERNOR V41c — port 1:1 ModelV42.governor / apply_gov_mode (fungsi murni)
@@ -522,7 +497,7 @@ export default class NdnAiAbrManagerv6 {
    * @param {shaka.Player} player
    * @param {object} ndnPlugin
    * @param {object} [options]
-   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
+   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"} [options.mode]   default dari URL ?abr= atau "D"
    * @param {object} [options.overrides]        override field mode (modelVersion, governor, reuse, shadow)
    * @param {object} [options.config]           override DEFAULTS (wsUrl, shadowRate, memoLifetimeMs, ...)
    * @param {string} [options.runId]
@@ -606,7 +581,6 @@ export default class NdnAiAbrManagerv6 {
       coalesced: 0,
       ai: 0,
       onnx: 0,
-      buffer: 0,
       fallback: 0,
       panic: 0,
       hold: 0,
@@ -753,17 +727,6 @@ export default class NdnAiAbrManagerv6 {
         snap.bufferS <= CONTRACT.PANIC_THRESHOLD_S
       ) {
         this._execute({ proposedIdx: 0, source: "panic", snap });
-        return;
-      }
-
-      // Mode heuristik (R / RG / BB): usulan lokal, satu keputusan per segmen video (= sim)
-      const propose = HEURISTIC_PROPOSERS[this.mode_.policy];
-      if (propose) {
-        this._execute({
-          proposedIdx: propose(snap),
-          source: this.mode_.policy,
-          snap,
-        });
         return;
       }
 

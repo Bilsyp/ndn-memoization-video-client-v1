@@ -10,15 +10,15 @@
  *   V42_B_LOCAL  PPO + Gov · client ONNX (abr-ndnv6 mode BL) via NDN — inferensi di browser, tanpa bridge
  *   RATE      Rate-based         (abr-rate-based, tanpa governor) via NDN — tanpa RL, tanpa bridge (= sim rate@nogov)
  *   RATE_GOV  Rate-based + Gov   (abr-rate-based, governor V41c)  via NDN — tanpa RL, tanpa bridge (= sim rate@gov)
- *   BUFFER    Buffer-based       (abr-ndnv6 mode BB)  via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
+ *   BUFFER    Buffer-based       (abr-buffer-based)   via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
  *
- *   Ablation (R, BB, A, RG, B, C, D) = semua mode v6 di atas, pengolahan keputusan sesuai
+ *   Ablation (R, BB, A, RG, B, C, D) = semua mode di atas (manager v6 / rate-based / buffer-based), pengolahan keputusan sesuai
  *   algoritma masing-masing. Di luar ablation hanya:
  *   NDN_RL                    legacy V39 + v4 (abr-ndnv4)
  *
  * SATU SUMBER VIDEO: semua mode memuat manifest yang sama (MANIFEST_URI, ndn:/...). Jalur HTTP
  * dan ABR bawaan Shaka (SimpleAbrManager / BufferBasedManager) sudah dihapus; rate-based ada di
- * abr-rate-based.js, buffer-based di abr-ndnv6 (mode BB). Tiap manager punya abrFactory sendiri (di bawah).
+ * abr-rate-based.js, buffer-based di abr-buffer-based.js. Tiap manager punya abrFactory sendiri (di bawah).
  * Memilih mode di dropdown juga menulis ?mode=<KEY> ke URL (parameter lain, mis. ?shadow= /
  * ?lifetime=, dipertahankan), jadi reload / salin URL mengulang mode yang sama.
  *
@@ -45,6 +45,7 @@ import { getSettings } from "../config/settings";
 import NdnAbrV4 from "../abr/abr-ndnv4.js";
 import NdnAbrV6 from "../abr/abr-ndnv6.js";
 import RateBasedAbr from "../abr/abr-rate-based.js";
+import BufferBasedAbr from "../abr/abr-buffer-based.js";
 import { QoEMonitor } from "../monitors/QoEMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
@@ -67,6 +68,9 @@ const v6 = (mode, modeKey) => (player, runId) =>
 
 const rateBased = (withGovernor, modeKey) => (player, runId) =>
   new RateBasedAbr(player, { withGovernor, runId, modeKey });
+
+const bufferBased = (modeKey) => (player, runId) =>
+  new BufferBasedAbr(player, { runId, modeKey });
 
 export const PLAYER_MODES = {
   V42_A: {
@@ -123,8 +127,8 @@ export const PLAYER_MODES = {
   BUFFER: {
     label: "Buffer",
     transport: "ndn",
-    family: "v6",
-    create: v6("BB", "BUFFER"),
+    family: "buffer",
+    create: bufferBased("BUFFER"),
   },
   // ---- Di luar ablation ----
   NDN_RL: {
