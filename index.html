@@ -83,7 +83,7 @@
             class="flex items-center gap-2"
             role="status"
             aria-live="polite"
-            title="AI bridge (mode A–D)"
+            title="AI bridge (modes · Server and · NDN)"
           >
             <span class="text-xs font-medium uppercase tracking-wide">Bridge</span>
             <span
@@ -147,8 +147,10 @@
               >Experiment mode</label
             >
             <!--
-              Ablation = 7 mode di dua grup pertama: semuanya abr-ndnv6, satu sumber video ndn:/
-              yang sama, beda hanya pengusul / governor / reuse. Grup ketiga di luar ablation
+              Format label: [Pemilih] · [Jalur], +G = pakai pengaman (governor). Jalur: Server = keputusan
+              dihitung inference server lewat bridge, NDN = dipakai ulang lewat memo NDN, Browser = ONNX di
+              browser. Dua grup pertama: semuanya abr-ndnv6, satu sumber video ndn:/
+              yang sama, beda hanya pengusul / governor / reuse. Grup terakhir di luar ablation
               (tetap lewat NDN; jalur HTTP & ABR bawaan Shaka sudah dihapus).
               Value = key PLAYER_MODES di media-player.js (= argumen MODE mm-run-one.sh).
             -->
@@ -159,16 +161,18 @@
               <option value="" disabled selected>
                 Choose a mode to start a run
               </option>
-              <optgroup label="Ablation · PPO (model V42)">
-                <option value="V42_A">A: PPO only</option>
-                <option value="V42_B">B: PPO + governor</option>
-                <option value="V42_C">C: PPO + reuse</option>
-                <option value="V42_D">D: PPO + governor + reuse</option>
+              <optgroup label="PPO (model V42)">
+                <option value="V42_A">PPO · Server</option>
+                <option value="V42_B">PPO+G · Server</option>
+                <option value="V42_C">PPO · NDN</option>
+                <option value="V42_D">PPO+G · NDN</option>
+                <option value="V42_A_LOCAL">PPO · Browser</option>
+                <option value="V42_B_LOCAL">PPO+G · Browser</option>
               </optgroup>
-              <optgroup label="Ablation · without RL">
-                <option value="RATE">R: Rate-based</option>
-                <option value="BUFFER">BB: Buffer-based</option>
-                <option value="RATE_GOV">RG: Rate-based + governor</option>
+              <optgroup label="Pembanding (tanpa RL)">
+                <option value="RATE">Rate</option>
+                <option value="RATE_GOV">Rate+G</option>
+                <option value="BUFFER">Buffer</option>
               </optgroup>
               <optgroup label="Outside ablation">
                 <option value="NDN_RL">Legacy V39 with abr-ndnv4</option>
@@ -414,13 +418,13 @@
             aria-label="Agreement events"
           >
             <span class="text-gray-500 text-[11px] italic"
-              >Shown in modes C and D, each time a reused decision is checked
+              >Shown in PPO · NDN and PPO+G · NDN, and in · Browser modes with ?shadow=, each time a reused decision is checked
               against AI.</span
             >
           </div>
         </article>
 
-        <!-- Governor (GovernorMonitor) — aktif di mode B, D & RG -->
+        <!-- Governor (GovernorMonitor) — aktif di mode +G (PPO+G · Server/NDN/Browser, Rate+G) -->
         <article
           class="bg-[var(--panel)] border border-[var(--rule)] rounded-lg p-5 flex flex-col gap-4"
         >
@@ -428,7 +432,7 @@
             <div>
               <h2 class="text-base font-semibold">Governor</h2>
               <p id="gov-val-status" class="text-xs text-[var(--muted)]">
-                Starts with a run in mode B, D or RG
+                Starts with a +G run (PPO+G or Rate+G)
               </p>
             </div>
             <button

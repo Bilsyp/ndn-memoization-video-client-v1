@@ -6,6 +6,8 @@
  *   V42_B     PPO + Gov          (abr-ndnv6 mode B)   via NDN
  *   V42_C     PPO + Reuse        (abr-ndnv6 mode C)   via NDN
  *   V42_D     Full               (abr-ndnv6 mode D)   via NDN
+ *   V42_A_LOCAL  PPO murni · client ONNX (abr-ndnv6 mode AL) via NDN — inferensi di browser, tanpa bridge
+ *   V42_B_LOCAL  PPO + Gov · client ONNX (abr-ndnv6 mode BL) via NDN — inferensi di browser, tanpa bridge
  *   RATE      Rate-based         (abr-ndnv6 mode R)   via NDN  — tanpa RL, tanpa bridge (= sim rate@nogov)
  *   RATE_GOV  Rate-based + Gov   (abr-ndnv6 mode RG)  via NDN  — tanpa RL, tanpa bridge (= sim rate@gov)
  *   BUFFER    Buffer-based       (abr-ndnv6 mode BB)  via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
@@ -57,53 +59,66 @@ const STREAMING_CONFIG = {
   bufferBehind: 30,
 };
 
-const v6 = (mode) => (player, runId) =>
-  new NdnAbrV6(player, shakaNDN, { mode, runId });
+const v6 = (mode, modeKey) => (player, runId) =>
+  new NdnAbrV6(player, shakaNDN, { mode, runId, modeKey });
 
 export const PLAYER_MODES = {
   V42_A: {
-    label: "V42 · PPO murni",
+    label: "PPO · Server",
     transport: "ndn",
     family: "v6",
-    create: v6("A"),
+    create: v6("A", "V42_A"),
   },
   V42_B: {
-    label: "V42 · PPO + Gov",
+    label: "PPO+G · Server",
     transport: "ndn",
     family: "v6",
-    create: v6("B"),
+    create: v6("B", "V42_B"),
   },
   V42_C: {
-    label: "V42 · PPO + Reuse",
+    label: "PPO · NDN",
     transport: "ndn",
     family: "v6",
-    create: v6("C"),
+    create: v6("C", "V42_C"),
   },
   V42_D: {
-    label: "V42 · Full (Gov + Reuse)",
+    label: "PPO+G · NDN",
     transport: "ndn",
     family: "v6",
-    create: v6("D"),
+    create: v6("D", "V42_D"),
+  },
+  // PPO V42 versi client: model ONNX dijalankan di browser (onnxruntime-web), bridge tidak dipakai.
+  V42_A_LOCAL: {
+    label: "PPO · Browser",
+    transport: "ndn",
+    family: "v6",
+    create: v6("AL", "V42_A_LOCAL"),
+  },
+  V42_B_LOCAL: {
+    label: "PPO+G · Browser",
+    transport: "ndn",
+    family: "v6",
+    create: v6("BL", "V42_B_LOCAL"),
   },
   // Ablation tanpa RL: pengusul rate-based + governor V41c yang sama dengan mode B/D.
   // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.
   RATE: {
-    label: "Rate-based",
+    label: "Rate",
     transport: "ndn",
     family: "v6",
-    create: v6("R"),
+    create: v6("R", "RATE"),
   },
   RATE_GOV: {
-    label: "Rate-based + Gov",
+    label: "Rate+G",
     transport: "ndn",
     family: "v6",
-    create: v6("RG"),
+    create: v6("RG", "RATE_GOV"),
   },
   BUFFER: {
-    label: "Buffer-based",
+    label: "Buffer",
     transport: "ndn",
     family: "v6",
-    create: v6("BB"),
+    create: v6("BB", "BUFFER"),
   },
   // ---- Di luar ablation ----
   NDN_RL: {
@@ -387,7 +402,7 @@ function resetAbrPanels(abr, runId) {
   } else {
     GovernorMonitor.showUnavailable(
       "Not used in this mode",
-      "Modes A, C, R, BB and the legacy V39 player do not run the V42 governor.",
+      "Modes without +G (PPO · Server/NDN/Browser, Rate, Buffer) and the legacy V39 player do not run the V42 governor.",
     );
   }
 }
@@ -428,7 +443,12 @@ export function downloadRun() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `run_${summary.run.runId}.json`;
+  // Nama file mengikuti label mode: run_PPO+G_Browser_<waktu>.json (runId = <key>-<waktu>)
+  const slug = String(summary.run.label ?? summary.run.modeKey)
+    .replace(/\s*·\s*/g, "_")
+    .replace(/[^\w+\-]+/g, "-");
+  const stamp = String(summary.run.runId).split("-").slice(1).join("-");
+  a.download = `run_${slug}_${stamp || summary.run.runId}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

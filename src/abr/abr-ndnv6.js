@@ -27,6 +27,8 @@
  *   B   PPO + Gov         v42_gov_s42   governor full  reuse off
  *   C   PPO + Reuse       v42_pure_s42  governor none  reuse on   shadow on
  *   D   Full (default)    v42_gov_s42   governor full  reuse on   shadow on
+ *   AL  PPO murni · client  v42_pure_s42  governor none  ONNX di browser (tanpa bridge)
+ *   BL  PPO + Gov · client  v42_gov_s42   governor full  ONNX di browser (tanpa bridge)
  *   R   Rate-based        (tanpa RL)    governor none  reuse off   = ModelV42 spec rate@nogov
  *   RG  Rate-based + Gov  (tanpa RL)    governor full  reuse off   = ModelV42 spec rate@gov
  *   BB  Buffer-based      (tanpa RL)    governor none  reuse off   = ModelV42 spec buffer@nogov
@@ -39,6 +41,12 @@
  *          Sengaja TIDAK dipasangkan dengan governor (aturan governor juga berbasis buffer).
  * Tidak membuka WebSocket ke bridge dan tidak memakai memo, jadi bridge / inference server tidak
  * dibutuhkan. Satu keputusan per segmen video, memakai tangga bitrate kontrak (sama dengan sim).
+ *
+ * Inferensi lokal (ONNX di browser) — mode AL / BL, atau ?infer=local pada mode A–D
+ *   Mode PPO memanggil model V42 .onnx lewat onnxruntime-web di client sendiri, TANPA
+ *   bridge / WebSocket / inference server / memo. Governor, estimator & obs tetap kode yang sama.
+ *   Karena tidak ada bridge, reuse & shadow dimatikan (C/D berperilaku seperti A/B). Default
+ *   (?infer=bridge atau tanpa parameter) = jalur lama, tidak berubah. File model: public/models/v42.
  *
  * Override eksperimen lewat URL (hanya berpengaruh kalau reuse on):
  *   ?shadow=0 | 1 | 0.2   fraksi keputusan reuse yang di-shadow ke AI (0 = shadow mati)
@@ -61,6 +69,7 @@ import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 import { getEndpoint, wssWarning } from "../config/endpoints";
 import { abrV6Config } from "../config/settings";
+import { OnnxPolicy } from "./onnx-policy";
 import {
   bridgeClosed,
   bridgeConnecting,
@@ -128,7 +137,8 @@ export const CONTRACT = Object.freeze({
  */
 export const MODES = Object.freeze({
   A: {
-    label: "PPO murni",
+    label: "PPO · Server",
+    route: "server", // jalur keputusan: server | ndn | browser | null (heuristik)
     policy: "ppo",
     modelVersion: "v42_pure_s42",
     governor: "none",
@@ -136,7 +146,8 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   B: {
-    label: "PPO + Gov",
+    label: "PPO+G · Server",
+    route: "server",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
     governor: "full",
@@ -144,7 +155,8 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   C: {
-    label: "PPO + Reuse",
+    label: "PPO · NDN",
+    route: "ndn",
     policy: "ppo",
     modelVersion: "v42_pure_s42",
     governor: "none",
@@ -152,15 +164,38 @@ export const MODES = Object.freeze({
     shadow: true,
   },
   D: {
-    label: "Full",
+    label: "PPO+G · NDN",
+    route: "ndn",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
     governor: "full",
     reuse: true,
     shadow: true,
   },
+  // PPO V42 dijalankan di client (ONNX, onnxruntime-web): tanpa bridge / memo / reuse.
+  AL: {
+    label: "PPO · Browser",
+    route: "browser",
+    policy: "ppo",
+    modelVersion: "v42_pure_s42",
+    inference: "local",
+    governor: "none",
+    reuse: false,
+    shadow: false,
+  },
+  BL: {
+    label: "PPO+G · Browser",
+    route: "browser",
+    policy: "ppo",
+    modelVersion: "v42_gov_s42",
+    inference: "local",
+    governor: "full",
+    reuse: false,
+    shadow: false,
+  },
   R: {
-    label: "Rate-based",
+    label: "Rate",
+    route: null,
     policy: "rate",
     modelVersion: null,
     governor: "none",
@@ -168,7 +203,8 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   RG: {
-    label: "Rate-based + Gov",
+    label: "Rate+G",
+    route: null,
     policy: "rate",
     modelVersion: null,
     governor: "full",
@@ -176,7 +212,8 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   BB: {
-    label: "Buffer-based",
+    label: "Buffer",
+    route: null,
     policy: "buffer",
     modelVersion: null,
     governor: "none",
@@ -479,6 +516,12 @@ function readUrlOverrides() {
     }
   }
 
+  const inf = q.get("infer");
+  if (inf !== null) {
+    if (inf === "local" || inf === "bridge") out.mode.inference = inf;
+    else console.warn(`[ABR-v6] ?infer=${inf} diabaikan (local | bridge).`);
+  }
+
   const lt = q.get("lifetime");
   if (lt !== null) {
     const s = Number(lt);
@@ -501,7 +544,7 @@ export default class NdnAiAbrManagerv6 {
    * @param {shaka.Player} player
    * @param {object} ndnPlugin
    * @param {object} [options]
-   * @param {"A"|"B"|"C"|"D"|"R"|"RG"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
+   * @param {"A"|"B"|"C"|"D"|"AL"|"BL"|"R"|"RG"|"BB"} [options.mode]   default dari URL ?abr= atau "D"
    * @param {object} [options.overrides]        override field mode (modelVersion, governor, reuse, shadow)
    * @param {object} [options.config]           override DEFAULTS (wsUrl, shadowRate, memoLifetimeMs, ...)
    * @param {string} [options.runId]
@@ -511,6 +554,7 @@ export default class NdnAiAbrManagerv6 {
   constructor(player, ndnPlugin, options = {}) {
     this.player_ = player;
     this.ndnPlugin_ = ndnPlugin;
+    this.options_ = options;
 
     const url = readUrlOverrides();
     this.mode_ = {
@@ -520,6 +564,15 @@ export default class NdnAiAbrManagerv6 {
     };
     this.mode_.policy = this.mode_.policy ?? "ppo";
     if (this.mode_.policy !== "ppo") this.mode_.reuse = false; // heuristik: tidak ada keputusan model untuk di-reuse
+    // Tempat inferensi PPO: "bridge" (default, WS -> bridge -> server) | "local" (ONNX di browser)
+    this.mode_.inference =
+      this.mode_.policy === "ppo" && this.mode_.modelVersion
+        ? (this.mode_.inference ?? "bridge")
+        : null;
+    if (this.mode_.inference === "local") {
+      this.mode_.reuse = false; // memo tidak dipakai (shadow tetap boleh, opt-in)
+      this.mode_.route = "browser"; // juga berlaku untuk A–D + ?infer=local
+    }
     // Prioritas: options.config > URL (?shadow, ?lifetime) > panel Configuration > DEFAULTS
     this.cfg_ = {
       ...DEFAULTS,
@@ -528,11 +581,15 @@ export default class NdnAiAbrManagerv6 {
       ...(options.config ?? {}),
     };
     this.cfg_.wsUrl ??= getEndpoint("bridge"); // dibaca per run, ikut tercatat di export JSON
-    if (!this.mode_.reuse) this.mode_.shadow = false; // shadow hanya bermakna kalau ada reuse
+    // shadow bermakna kalau ada reuse, atau di inferensi lokal (banding ONNX client vs model server)
+    if (!this.mode_.reuse && this.mode_.inference !== "local")
+      this.mode_.shadow = false;
     this.mode_.variant = this.mode_.reuse
       ? `L${(this.cfg_.memoLifetimeMs ?? BRIDGE_DEFAULT_MEMO_LIFETIME_MS) / 1000}s,` +
         `S${this.mode_.shadow ? this.cfg_.shadowRate : 0}`
-      : null;
+      : this.mode_.inference === "local" && this.mode_.shadow
+        ? `local,S${this.cfg_.shadowRate}`
+        : null;
 
     this.runId_ =
       options.runId ?? `${Date.now().toString(36)}-${this.mode_.key}`;
@@ -570,6 +627,7 @@ export default class NdnAiAbrManagerv6 {
       bridge_hit: 0,
       coalesced: 0,
       ai: 0,
+      onnx: 0,
       rate: 0,
       buffer: 0,
       fallback: 0,
@@ -586,8 +644,26 @@ export default class NdnAiAbrManagerv6 {
         `${this.mode_.variant ? ` | variant=${this.mode_.variant}` : ""} | run=${this.runId_}`,
     );
 
-    // Mode heuristik tidak butuh bridge: socket tidak dibuka (bridge boleh mati)
-    if (this.mode_.policy === "ppo") this._initBridgeSocket();
+    // Mode heuristik / inferensi lokal tidak butuh bridge: socket tidak dibuka (bridge boleh mati)
+    if (this.mode_.inference === "local") {
+      this.onnx_ = new OnnxPolicy(this.mode_.modelVersion);
+      this.onnx_.ready
+        .then(() =>
+          console.log(`[ABR-v6] 🧠 ONNX lokal siap: ${this.mode_.modelVersion}`),
+        )
+        .catch((err) =>
+          console.error(
+            `[ABR-v6] ❌ ONNX ${this.mode_.modelVersion} gagal dimuat; keputusan ditahan:`,
+            err,
+          ),
+        );
+    }
+    // Socket hanya dibuka kalau perlu: jalur bridge, atau shadow di inferensi lokal
+    if (
+      this.mode_.policy === "ppo" &&
+      (this.mode_.inference !== "local" || this.mode_.shadow)
+    )
+      this._initBridgeSocket();
     this._onSeeking = () => this._clearMainWait();
     this.player_
       .getMediaElement?.()
@@ -618,6 +694,7 @@ export default class NdnAiAbrManagerv6 {
     try {
       this.bridgeSocket_?.close(); // W5
     } catch (_) {}
+    this.onnx_?.dispose();
   }
   enable() {
     this.enabled_ = true;
@@ -713,6 +790,12 @@ export default class NdnAiAbrManagerv6 {
         return;
       }
 
+      // Inferensi lokal: ONNX di browser, tanpa bridge / memo / rate-limit
+      if (this.mode_.inference === "local") {
+        await this._decideLocal(snap);
+        return;
+      }
+
       if (this.mainToken_ !== null) return; // sudah ada request AI yang ditunggu
       const now = performance.now();
       if (now - this.lastAiRequestMs_ < this.cfg_.aiMinIntervalMs) {
@@ -744,6 +827,41 @@ export default class NdnAiAbrManagerv6 {
     }
   }
 
+  async _decideLocal(snap) {
+    if (!this.onnx_ || this.onnxFailed_) return;
+    let r;
+    try {
+      r = await this.onnx_.predict(snap.obs);
+    } catch (err) {
+      if (!this.onnxFailed_) {
+        this.onnxFailed_ = true; // model gagal dimuat: tahan bitrate, jangan banjir error
+        console.error("[ABR-v6] ❌ ONNX predict gagal:", err);
+      }
+      return;
+    }
+    if (!this.enabled_ || this.variants_.length === 0) return;
+    this.latencyMonitor_.record("AI", r.inferenceMs);
+    // Selama inferensi, buffer bisa jatuh ke panic: panic menang (sama dengan jalur bridge)
+    const now = this._snapshot();
+    if (
+      this.mode_.governor !== "none" &&
+      now.bufferS <= CONTRACT.PANIC_THRESHOLD_S
+    ) {
+      this._execute({ proposedIdx: 0, source: "panic", snap });
+      return;
+    }
+    this._execute({
+      proposedIdx: r.action,
+      source: "onnx",
+      snap,
+      latencyMs: r.inferenceMs,
+      ai: { inferenceMs: r.inferenceMs, confidence: r.confidence, margin: r.margin },
+    });
+    // Shadow (opt-in, ?shadow=0..1): obs yang sama dikirim ke model server lewat bridge,
+    // lalu aksi ONNX client dibanding aksi server (paritas client vs server). Tidak memengaruhi keputusan.
+    this._maybeShadow(snap, r.action, "onnx_local");
+  }
+
   /** Semua usulan lewat sini. Governor memakai state TERBARU (usulan bisa datang async). */
   _execute({ proposedIdx, source, snap, latencyMs = null, ai = null }) {
     const now = this._snapshot();
@@ -768,12 +886,15 @@ export default class NdnAiAbrManagerv6 {
 
     this.counters_[source] = (this.counters_[source] ?? 0) + 1;
     if (REUSE_SOURCES.has(source)) this.memoStats_.recordResult(true, source);
-    else if (source === "ai") this.memoStats_.recordResult(false, "ai");
+    else if (source === "ai" || source === "onnx")
+      this.memoStats_.recordResult(false, "ai");
 
     const entry = {
       decisionId: snap.decisionId,
       run_id: this.runId_,
       mode: this.mode_.key,
+      mode_label: this.mode_.label,
+      route: this.mode_.route ?? null,
       model_version: this.mode_.modelVersion,
       t_ms: Date.now(),
       seg_idx: snap.segIdx,
@@ -1064,6 +1185,8 @@ export default class NdnAiAbrManagerv6 {
         decisionId: s.decisionId,
         run_id: this.runId_,
         mode: this.mode_.key,
+        mode_label: this.mode_.label,
+        route: this.mode_.route ?? null,
         model_version: data.modelVersion ?? this.mode_.modelVersion,
         buffer_s: s.bufferS,
         est_mbps: s.estMbps,
@@ -1093,7 +1216,7 @@ export default class NdnAiAbrManagerv6 {
     if (!this.cfg_.wsUrl) {
       // Bridge belum diisi di form: tanpa socket, _send() gagal dan keputusan jatuh ke fallback.
       console.warn("[ABR-v6] AI Bridge belum diisi; mode PPO memakai keputusan fallback.");
-      setBridgeStatus("idle", "Bridge belum diisi", "Mode A–D memakai keputusan fallback tanpa bridge.");
+      setBridgeStatus("idle", "Bridge belum diisi", "Mode PPO · Server / NDN memakai keputusan fallback tanpa bridge.");
       this.bridgeSocket_ = null;
       return;
     }
@@ -1218,10 +1341,11 @@ export default class NdnAiAbrManagerv6 {
       this.counters_.ndn_hit +
       this.counters_.bridge_hit +
       this.counters_.coalesced;
-    const answered = reuse + this.counters_.ai;
+    const answered = reuse + this.counters_.ai + this.counters_.onnx;
     return {
       runId: this.runId_,
       mode: this.mode_,
+      modeLabel: this.mode_.label,
       decisions: log.length,
       counters: { ...this.counters_ },
       reuseRate: answered ? reuse / answered : null, // CHR gabungan client + bridge
@@ -1252,6 +1376,9 @@ export default class NdnAiAbrManagerv6 {
       meta: {
         runId: this.runId_,
         exportedAt: new Date().toISOString(),
+        // Nama mode = label dropdown ("PPO+G · Server"); mode.key = kode internal (A/B/C/D/AL/BL/R/RG/BB)
+        modeLabel: this.mode_.label,
+        playerMode: this.options_?.modeKey ?? null,
         mode: this.mode_,
         contract: CONTRACT,
         config: this.cfg_,
