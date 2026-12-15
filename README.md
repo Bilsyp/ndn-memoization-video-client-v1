@@ -123,6 +123,10 @@ Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transpor
   Configuration terbuka. Mode tetap tercatat di `?mode=`, jadi setelah router disimpan run
   itu langsung jalan.
 
+Export JSON run memakai nama yang sama: `abr.meta.modeLabel`, `abr.stats.modeLabel`, `mode_label` dan
+`route` (`server` | `ndn` | `local`) di tiap keputusan, `abr.meta.playerMode` (key dropdown). `mode.key`
+(A/B/C/D/AL/BL/R/RG/BB) tetap ada sebagai kode internal, dan `?abr=` masih memakai kode itu.
+
 Format label: `[Pemilih] · [Jalur]`, `+G` = pakai pengaman (governor). Jalur: Server (inference
 server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Lokal (ONNX di browser).
 

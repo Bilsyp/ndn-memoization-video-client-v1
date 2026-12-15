@@ -26,9 +26,9 @@ const STORAGE_KEY = "ndn.settings";
 
 /** Urutan grup di panel. */
 export const SETTING_GROUPS = Object.freeze([
-  { id: "memo", title: "Decision memo (modes C/D)" },
+  { id: "memo", title: "Decision memo (· NDN modes)" },
   { id: "video", title: "Video segments" },
-  { id: "ai", title: "AI bridge timing (modes A–D)" },
+  { id: "ai", title: "AI bridge timing (· Server and · NDN modes)" },
 ]);
 
 /** @type {Readonly<Record<string, SettingSpec>>} */

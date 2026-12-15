@@ -83,7 +83,7 @@
             class="flex items-center gap-2"
             role="status"
             aria-live="polite"
-            title="AI bridge (mode A–D)"
+            title="AI bridge (modes · Server and · NDN)"
           >
             <span class="text-xs font-medium uppercase tracking-wide">Bridge</span>
             <span
@@ -418,13 +418,13 @@
             aria-label="Agreement events"
           >
             <span class="text-gray-500 text-[11px] italic"
-              >Shown in modes C and D, and in AL/BL with ?shadow=, each time a reused decision is checked
+              >Shown in PPO · NDN and PPO+G · NDN, and in · Lokal modes with ?shadow=, each time a reused decision is checked
               against AI.</span
             >
           </div>
         </article>
 
-        <!-- Governor (GovernorMonitor) — aktif di mode B, D, BL & RG -->
+        <!-- Governor (GovernorMonitor) — aktif di mode +G (PPO+G · Server/NDN/Lokal, Rate+G) -->
         <article
           class="bg-[var(--panel)] border border-[var(--rule)] rounded-lg p-5 flex flex-col gap-4"
         >
@@ -432,7 +432,7 @@
             <div>
               <h2 class="text-base font-semibold">Governor</h2>
               <p id="gov-val-status" class="text-xs text-[var(--muted)]">
-                Starts with a run in mode B, D, BL or RG
+                Starts with a +G run (PPO+G or Rate+G)
               </p>
             </div>
             <button
