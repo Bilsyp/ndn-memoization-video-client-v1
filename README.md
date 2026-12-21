@@ -141,7 +141,16 @@ server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Browser (ONNX 
 | `RATE` | Rate | `abr-rate-based` | tidak |
 | `BUFFER` | Buffer | `abr-buffer-based` | tidak |
 | `RATE_GOV` | Rate+G | `abr-rate-based` | tidak |
+| `ROBUST_MPC` | RobustMPC | `abr-robust-mpc` | tidak |
 | `NDN_RL` | Legacy V39 | `abr-ndnv4` | ya (`wss://bridge.ryvo.fun/ws/`, hardcode) |
+
+**RobustMPC** (`ROBUST_MPC`, `src/abr/abr-robust-mpc.js`, inti di `src/abr/robust-mpc/`): MPC 5 segmen dengan ukuran segmen asli
+(`segment_sizes.json`, 47 segmen × 240/360/480/720p dari `playlist.mpd`) dan estimator sendiri (harmonic mean 5 sampel / (1 + error maks)),
+bukan EWMA shared. Tanpa governor dan tanpa bridge. Action index = posisi di `[240, 360, 480, 720]` (bukan Representation ID MPD:
+240p=1, 360p=4, 480p=3, 720p=2); dipetakan lewat tinggi video, dan `setVariants` memberi warning kalau urutan bandwidth tidak sama.
+Sampel diambil dari `segmentDownloaded` (nomor segmen dan tinggi di-parse dari `request.uris`). Kalau ukuran byte tidak sama dengan
+`segment_sizes.json`, sampel tetap dipakai tapi dihitung di `counters.sizeMismatch` dan dicetak warning (video bukan file yang sama).
+Data dibuat ulang dengan `segment_sizes.py`.
 
 Parameter URL:
 

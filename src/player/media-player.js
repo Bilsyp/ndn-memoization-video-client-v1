@@ -11,6 +11,7 @@
  *   RATE      Rate-based         (abr-rate-based, tanpa governor) via NDN — tanpa RL, tanpa bridge (= sim rate@nogov)
  *   RATE_GOV  Rate-based + Gov   (abr-rate-based, governor V41c)  via NDN — tanpa RL, tanpa bridge (= sim rate@gov)
  *   BUFFER    Buffer-based       (abr-buffer-based)   via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
+ *   ROBUST_MPC RobustMPC         (abr-robust-mpc)     via NDN  — tanpa RL, tanpa bridge, tanpa governor (MPC 5 segmen, estimator sendiri)
  *
  *   Ablation (R, BB, A, RG, B, C, D) = semua mode di atas (manager v6 / rate-based / buffer-based), pengolahan keputusan sesuai
  *   algoritma masing-masing. Di luar ablation hanya:
@@ -46,6 +47,7 @@ import NdnAbrV4 from "../abr/abr-ndnv4.js";
 import NdnAbrV6 from "../abr/abr-ndnv6.js";
 import RateBasedAbr from "../abr/abr-rate-based.js";
 import BufferBasedAbr from "../abr/abr-buffer-based.js";
+import RobustMpcAbr from "../abr/abr-robust-mpc.js";
 import { QoEMonitor } from "../monitors/QoEMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
@@ -71,6 +73,9 @@ const rateBased = (withGovernor, modeKey) => (player, runId) =>
 
 const bufferBased = (modeKey) => (player, runId) =>
   new BufferBasedAbr(player, { runId, modeKey });
+
+const robustMpc = (modeKey) => (player, runId) =>
+  new RobustMpcAbr(player, shakaNDN, { runId, modeKey });
 
 export const PLAYER_MODES = {
   V42_A: {
@@ -129,6 +134,14 @@ export const PLAYER_MODES = {
     transport: "ndn",
     family: "buffer",
     create: bufferBased("BUFFER"),
+  },
+  // RobustMPC (HotDASH): horizon 5 segmen, ukuran segmen asli dari segment_sizes.json, estimator harmonic mean
+  // sendiri. Tanpa governor; lewat jalur NDN yang sama dengan mode lain.
+  ROBUST_MPC: {
+    label: "RobustMPC",
+    transport: "ndn",
+    family: "mpc",
+    create: robustMpc("ROBUST_MPC"),
   },
   // ---- Di luar ablation ----
   NDN_RL: {
@@ -412,7 +425,7 @@ function resetAbrPanels(abr, runId) {
   } else {
     GovernorMonitor.showUnavailable(
       "Not used in this mode",
-      "Modes without Governor (PPO · Server/Memoization/Client, Rate-Based, Buffer-Based) and the legacy V39 player do not run the V42 governor.",
+      "Modes without Governor (PPO · Server/Memoization/Client, Rate-Based, Buffer-Based, RobustMPC) and the legacy V39 player do not run the V42 governor.",
     );
   }
 }
