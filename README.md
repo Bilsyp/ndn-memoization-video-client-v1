@@ -125,7 +125,7 @@ Shaka baru** (yang lama di-destroy), sehingga ABR, statistik, dan state transpor
 
 Nama file download mengikuti label: `run_PPO+G_Browser_<waktu>.json`, `run_Rate+G_<waktu>.json`. Export JSON run memakai nama yang sama: `abr.meta.modeLabel`, `abr.stats.modeLabel`, `mode_label` dan
 `route` (`server` | `ndn` | `browser`) di tiap keputusan, `abr.meta.playerMode` (key dropdown). `mode.key`
-(A/B/C/D/AL/BL/R/RG/BB) tetap ada sebagai kode internal, dan `?abr=` masih memakai kode itu.
+(A/B/C/D/AL/BL/BB untuk v6, R/RG untuk abr-rate-based) tetap ada sebagai kode internal, dan `?abr=` masih memakai kode itu.
 
 Format label: `[Pemilih] · [Jalur]`, `+G` = pakai pengaman (governor). Jalur: Server (inference
 server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Browser (ONNX di browser).
@@ -138,9 +138,9 @@ server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Browser (ONNX 
 | `V42_D` | PPO+G · NDN | `abr-ndnv6` | ya |
 | `V42_A_LOCAL` | PPO · Browser | `abr-ndnv6` | tidak |
 | `V42_B_LOCAL` | PPO+G · Browser | `abr-ndnv6` | tidak |
-| `RATE` | Rate | `abr-ndnv6` | tidak |
+| `RATE` | Rate | `abr-rate-based` | tidak |
 | `BUFFER` | Buffer | `abr-ndnv6` | tidak |
-| `RATE_GOV` | Rate+G | `abr-ndnv6` | tidak |
+| `RATE_GOV` | Rate+G | `abr-rate-based` | tidak |
 | `NDN_RL` | Legacy V39 | `abr-ndnv4` | ya (`wss://bridge.ryvo.fun/ws/`, hardcode) |
 
 Parameter URL:
