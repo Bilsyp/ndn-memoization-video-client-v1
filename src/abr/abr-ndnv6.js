@@ -132,7 +132,7 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   B: {
-    label: "PPO+G · Server",
+    label: "PPO + Governor · Server",
     route: "server",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
@@ -141,7 +141,7 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   C: {
-    label: "PPO · NDN",
+    label: "PPO + Memoization · Server",
     route: "ndn",
     policy: "ppo",
     modelVersion: "v42_pure_s42",
@@ -150,7 +150,7 @@ export const MODES = Object.freeze({
     shadow: true,
   },
   D: {
-    label: "PPO+G · NDN",
+    label: "PPO + Governor + Memoization · Server",
     route: "ndn",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
@@ -160,7 +160,7 @@ export const MODES = Object.freeze({
   },
   // PPO V42 dijalankan di client (ONNX, onnxruntime-web): tanpa bridge / memo / reuse.
   AL: {
-    label: "PPO · Browser",
+    label: "PPO · Client",
     route: "browser",
     policy: "ppo",
     modelVersion: "v42_pure_s42",
@@ -170,7 +170,7 @@ export const MODES = Object.freeze({
     shadow: false,
   },
   BL: {
-    label: "PPO+G · Browser",
+    label: "PPO + Governor · Client",
     route: "browser",
     policy: "ppo",
     modelVersion: "v42_gov_s42",
@@ -1316,7 +1316,7 @@ export default class NdnAiAbrManagerv6 {
       meta: {
         runId: this.runId_,
         exportedAt: new Date().toISOString(),
-        // Nama mode = label dropdown ("PPO+G · Server"); mode.key = kode internal (A/B/C/D/AL/BL/R/RG/BB)
+        // Nama mode = label dropdown ("PPO + Governor · Server"); mode.key = kode internal (A/B/C/D/AL/BL/R/RG/BB)
         modeLabel: this.mode_.label,
         playerMode: this.options_?.modeKey ?? null,
         mode: this.mode_,

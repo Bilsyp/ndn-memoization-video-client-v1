@@ -80,32 +80,32 @@ export const PLAYER_MODES = {
     create: v6("A", "V42_A"),
   },
   V42_B: {
-    label: "PPO+G · Server",
+    label: "PPO + Governor · Server",
     transport: "ndn",
     family: "v6",
     create: v6("B", "V42_B"),
   },
   V42_C: {
-    label: "PPO · NDN",
+    label: "PPO + Memoization · Server",
     transport: "ndn",
     family: "v6",
     create: v6("C", "V42_C"),
   },
   V42_D: {
-    label: "PPO+G · NDN",
+    label: "PPO + Governor + Memoization · Server",
     transport: "ndn",
     family: "v6",
     create: v6("D", "V42_D"),
   },
   // PPO V42 versi client: model ONNX dijalankan di browser (onnxruntime-web), bridge tidak dipakai.
   V42_A_LOCAL: {
-    label: "PPO · Browser",
+    label: "PPO · Client",
     transport: "ndn",
     family: "v6",
     create: v6("AL", "V42_A_LOCAL"),
   },
   V42_B_LOCAL: {
-    label: "PPO+G · Browser",
+    label: "PPO + Governor · Client",
     transport: "ndn",
     family: "v6",
     create: v6("BL", "V42_B_LOCAL"),
@@ -113,26 +113,26 @@ export const PLAYER_MODES = {
   // Ablation tanpa RL: manager rate-based sendiri (abr-rate-based.js), + governor V41c yang sama dengan mode B/D.
   // Lewat jalur NDN yang sama dengan A–D; bridge / inference server tidak dipakai.
   RATE: {
-    label: "Rate",
+    label: "Rate-Based",
     transport: "ndn",
     family: "rate",
     create: rateBased(false, "RATE"),
   },
   RATE_GOV: {
-    label: "Rate+G",
+    label: "Rate-Based + Governor",
     transport: "ndn",
     family: "rate",
     create: rateBased(true, "RATE_GOV"),
   },
   BUFFER: {
-    label: "Buffer",
+    label: "Buffer-Based",
     transport: "ndn",
     family: "buffer",
     create: bufferBased("BUFFER"),
   },
   // ---- Di luar ablation ----
   NDN_RL: {
-    label: "Legacy V39 (v4)",
+    label: "PPO V39 (Legacy)",
     transport: "ndn",
     family: "v4",
     create: (p) => new NdnAbrV4(p, shakaNDN),
@@ -412,7 +412,7 @@ function resetAbrPanels(abr, runId) {
   } else {
     GovernorMonitor.showUnavailable(
       "Not used in this mode",
-      "Modes without +G (PPO · Server/NDN/Browser, Rate, Buffer) and the legacy V39 player do not run the V42 governor.",
+      "Modes without Governor (PPO · Server/Memoization/Client, Rate-Based, Buffer-Based) and the legacy V39 player do not run the V42 governor.",
     );
   }
 }

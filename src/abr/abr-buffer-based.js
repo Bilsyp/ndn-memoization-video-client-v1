@@ -30,7 +30,7 @@ import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
 export const BUFFER_MODE = Object.freeze({
   key: "BB",
-  label: "Buffer",
+  label: "Buffer-Based",
   governor: "none",
 });
 

@@ -46,8 +46,8 @@ const ENDPOINT_TEXT = {
   },
   bridge: {
     label: "AI bridge",
-    help: "ws:// or wss://. Needed by PPO · Server and PPO · NDN modes (with or without +G).",
-    status: (url) => (url ? "Saved in this browser." : "Not set: PPO · Server / NDN modes need a bridge."),
+    help: "ws:// or wss://. Needed by PPO · Server and PPO + Memoization · Server modes (with or without Governor).",
+    status: (url) => (url ? "Saved in this browser." : "Not set: PPO · Server / Memoization modes need a bridge."),
   },
 };
 
