@@ -14,19 +14,15 @@
  *   Rate     withGovernor=false  (= sim rate@nogov)
  *   Rate+G   withGovernor=true   (= sim rate@gov; panic + governor penuh)
  *
- * Tangga bitrate, estimator, dan governor DIPAKAI ULANG dari abr-ndnv6 (CONTRACT, BandwidthEstimator,
- * applyGovMode, ...) supaya konstanta tetap satu sumber dan identik dengan ModelV42.py.
+ * Tangga bitrate, estimator, dan governor DIPAKAI ULANG dari ./shared/ (CONTRACT, BandwidthEstimator,
+ * applyGovMode, ...); rateBasedProposal() didefinisikan di file ini supaya konstanta tetap satu sumber dan identik dengan ModelV42.py.
  * Satu keputusan per segmen video. Format export JSON sama dengan abr-ndnv6.
  * =============================================================================
  */
 
-import {
-  CONTRACT,
-  BandwidthEstimator,
-  computeTrend,
-  applyGovMode,
-  rateBasedProposal,
-} from "./abr-ndnv6";
+import { CONTRACT } from "./shared/contract.js";
+import { BandwidthEstimator, computeTrend } from "./shared/bandwidth-estimator.js";
+import { applyGovMode } from "./shared/governor.js";
 import { MemoStatsManager } from "../monitors/MemoStatsManager";
 import { LatencyMonitor } from "../monitors/LatencyMonitor";
 import { AgreementMonitor } from "../monitors/AgreementMonitor";
@@ -36,6 +32,22 @@ export const RATE_MODES = Object.freeze({
   R: { key: "R", label: "Rate-Based", governor: "none" },
   RG: { key: "RG", label: "Rate-Based + Governor", governor: "full" },
 });
+
+// =============================================================================
+// PENGUSUL — port 1:1 ModelV42.rate_based_policy
+// =============================================================================
+/**
+ * Index bitrate tertinggi yang <= RATE_BASED_FACTOR × estMbps; 0 kalau tidak ada yang muat.
+ * Memakai tangga bitrate kontrak (sama dengan aksi PPO), bukan bandwidth manifest.
+ */
+export function rateBasedProposal(estMbps) {
+  const est = estMbps * CONTRACT.RATE_BASED_FACTOR;
+  let idx = 0;
+  CONTRACT.BITRATES_MBPS.forEach((b, i) => {
+    if (b <= est) idx = i;
+  });
+  return idx;
+}
 
 const DECISION_LOG_MAX = 5000;
 
