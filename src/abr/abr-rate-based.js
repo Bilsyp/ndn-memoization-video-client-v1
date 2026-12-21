@@ -33,8 +33,8 @@ import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
 export const RATE_MODES = Object.freeze({
-  R: { key: "R", label: "Rate", governor: "none" },
-  RG: { key: "RG", label: "Rate+G", governor: "full" },
+  R: { key: "R", label: "Rate-Based", governor: "none" },
+  RG: { key: "RG", label: "Rate-Based + Governor", governor: "full" },
 });
 
 const DECISION_LOG_MAX = 5000;
