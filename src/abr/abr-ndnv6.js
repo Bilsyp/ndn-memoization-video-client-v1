@@ -56,6 +56,9 @@ import { GovernorMonitor } from "../monitors/GovernorMonitor";
 import { getEndpoint, wssWarning } from "../config/endpoints";
 import { abrV6Config } from "../config/settings";
 import { OnnxPolicy } from "./onnx-policy";
+import { CONTRACT } from "./shared/contract.js";
+import { BandwidthEstimator, computeTrend } from "./shared/bandwidth-estimator.js";
+import { applyGovMode } from "./shared/governor.js";
 import {
   bridgeClosed,
   bridgeConnecting,
@@ -65,57 +68,6 @@ import {
   setBridgeStatus,
 } from "../bridge/status";
 
-// =============================================================================
-// KONTRAK SIM <-> JS — WAJIB identik dengan ModelV42.py / <model>_contract.json
-// =============================================================================
-export const CONTRACT = Object.freeze({
-  FAMILY: "v42",
-  BITRATES_MBPS: [0.55, 0.95, 1.67, 3.4],
-  NUM_ACTIONS: 4,
-  SEGMENT_DURATION_S: 5.0,
-  BUFFER_CAP_S: 30.0,
-  SCALE_TARGET_MBPS: 5.1,
-  SAFETY_LIMIT_S: 15.0,
-  SAFETY_RANGE_S: 15.0,
-
-  EWMA_FAST_HALFLIFE_S: 2.0,
-  EWMA_SLOW_HALFLIFE_S: 5.0,
-  EWMA_DEFAULT_BPS: 500_000,
-  EWMA_MIN_TOTAL_BYTES: 128_000,
-  EWMA_MIN_BYTES: 16_000,
-  EWMA_MIN_DELAY_MS: 50,
-
-  TREND_WINDOW: 10,
-  TREND_RANGE: 0.5,
-
-  // Governor V41c (= V42 mode "full")
-  PANIC_THRESHOLD_S: 5.1,
-  GOV_MAX_UP_STEP: 1,
-  GOV_SAFETY_FACTOR: 2.0,
-  GOV_VOL_CAP: 0.8,
-  GOV_MARGIN_RATIO_MIN: 1.0,
-  GOV_MARGIN_RATIO_MAX: 1.3,
-  GOV_MARGIN_BUF_LO: 15.0,
-  GOV_MARGIN_BUF_HI: 30.0,
-  GOV_MAX_DOWN_STEP: 1,
-  GOV_DOWN_FREE_BUFFER: 10.0,
-  GOV_TREND_REL_MIN: -0.05,
-  GOV_EST_FLOOR: 0.1,
-
-  // Pengusul heuristik — WAJIB sama dengan ModelV42 (contract.json -> "heuristics")
-  RATE_BASED_FACTOR: 0.9, // dipakai abr-rate-based.js: bitrate <= 0.9 × estimasi
-  BBA_RESERVOIR_S: 5.0, // dipakai abr-buffer-based.js: buffer <= 5 s -> bitrate terendah
-  BBA_CUSHION_S: 15.0, // dipakai abr-buffer-based.js: buffer >= 5 + 15 s -> bitrate tertinggi, linear di antaranya
-
-  OBS_ORDER: [
-    "bufferNorm",
-    "tpNorm",
-    "lastBrNorm",
-    "safetyNorm",
-    "volatility",
-    "trendNorm",
-  ],
-});
 
 /**
  * policy: "ppo" = usulan dari model (bridge atau ONNX di browser).
@@ -203,60 +155,6 @@ const clip01 = (x) =>
   Number.isFinite(x) ? Math.min(Math.max(x, 0.0), 1.0) : 0.0;
 const REUSE_SOURCES = new Set(["ndn_hit", "bridge_hit", "coalesced"]);
 
-// =============================================================================
-// ESTIMATOR — port 1:1 ModelV42.Ewma / BandwidthEstimator
-// =============================================================================
-export class Ewma {
-  constructor(halfLife) {
-    this.alpha = Math.exp(Math.log(0.5) / halfLife);
-    this.estimate = 0.0;
-    this.totalWeight = 0.0;
-  }
-  sample(weight, value) {
-    const adjAlpha = Math.pow(this.alpha, weight);
-    const newEstimate = value * (1 - adjAlpha) + adjAlpha * this.estimate;
-    if (Number.isFinite(newEstimate)) {
-      this.estimate = newEstimate;
-      this.totalWeight += weight;
-    }
-  }
-  getEstimate() {
-    const zeroFactor = 1 - Math.pow(this.alpha, this.totalWeight);
-    return zeroFactor > 0 ? this.estimate / zeroFactor : 0.0;
-  }
-}
-
-export class BandwidthEstimator {
-  constructor() {
-    this.fast = new Ewma(CONTRACT.EWMA_FAST_HALFLIFE_S);
-    this.slow = new Ewma(CONTRACT.EWMA_SLOW_HALFLIFE_S);
-    this.bytesSampled = 0;
-  }
-  addSample(durationMs, numBytes) {
-    if (numBytes < CONTRACT.EWMA_MIN_BYTES) return;
-    durationMs = Math.max(durationMs, CONTRACT.EWMA_MIN_DELAY_MS);
-    const bandwidthBps = (8000.0 * numBytes) / durationMs;
-    const weight = durationMs / 1000.0;
-    this.bytesSampled += numBytes;
-    this.fast.sample(weight, bandwidthBps);
-    this.slow.sample(weight, bandwidthBps);
-  }
-  getEstimate(defaultBps = CONTRACT.EWMA_DEFAULT_BPS) {
-    if (this.bytesSampled < CONTRACT.EWMA_MIN_TOTAL_BYTES) return defaultBps;
-    return Math.min(this.fast.getEstimate(), this.slow.getEstimate());
-  }
-  volatility() {
-    if (this.fast.totalWeight === 0) return 0.0;
-    const f = this.fast.getEstimate();
-    const s = this.slow.getEstimate();
-    return Math.min(Math.abs(f - s) / (s + 1e-6), 1.0);
-  }
-}
-
-export function computeTrend(tpHistory) {
-  if (tpHistory.length < 2) return 0.0;
-  return (tpHistory[tpHistory.length - 1] - tpHistory[0]) / tpHistory.length;
-}
 
 /** Urutan & rumus identik AbrEnvV42._obs. Tidak pernah menghasilkan NaN (W6). */
 export function buildObservations({
@@ -278,142 +176,6 @@ export function buildObservations({
   ];
 }
 
-// =============================================================================
-// PENGUSUL HEURISTIK — port 1:1 ModelV42.rate_based_policy / buffer_based_policy
-// =============================================================================
-/**
- * Index bitrate tertinggi yang <= RATE_BASED_FACTOR × estMbps; 0 kalau tidak ada yang muat.
- * Memakai tangga bitrate kontrak (sama dengan aksi PPO), bukan bandwidth manifest.
- */
-export function rateBasedProposal(estMbps) {
-  const est = estMbps * CONTRACT.RATE_BASED_FACTOR;
-  let idx = 0;
-  CONTRACT.BITRATES_MBPS.forEach((b, i) => {
-    if (b <= est) idx = i;
-  });
-  return idx;
-}
-
-/**
- * Buffer-based: index bitrate dari isi buffer (detik) saja, tanpa melihat throughput.
- *   buffer <= reservoir (5 s)            -> 0
- *   buffer >= reservoir + cushion (20 s) -> index tertinggi
- *   di antaranya                          -> floor((B - 5) / 15 × (n - 1))
- * Port 1:1 ModelV42.buffer_based_policy (= BufferBasedManager.chooseVariant di archive/abr/, tanpa hysteresis).
- */
-export function bufferBasedProposal(bufferS) {
-  const top = CONTRACT.NUM_ACTIONS - 1;
-  if (!(bufferS > CONTRACT.BBA_RESERVOIR_S)) return 0; // termasuk NaN
-  if (bufferS >= CONTRACT.BBA_RESERVOIR_S + CONTRACT.BBA_CUSHION_S) return top;
-  const ratio = (bufferS - CONTRACT.BBA_RESERVOIR_S) / CONTRACT.BBA_CUSHION_S;
-  return Math.floor(ratio * top);
-}
-
-// =============================================================================
-// GOVERNOR V41c — port 1:1 ModelV42.governor / apply_gov_mode (fungsi murni)
-// =============================================================================
-export function bufferRequirement(targetIdx, estMbps, volatility) {
-  const estPessimistic = Math.max(
-    estMbps * (1.0 - Math.min(volatility, CONTRACT.GOV_VOL_CAP)),
-    CONTRACT.GOV_EST_FLOOR,
-  );
-  const dlPessimistic =
-    (CONTRACT.BITRATES_MBPS[targetIdx] * CONTRACT.SEGMENT_DURATION_S) /
-    estPessimistic;
-  return (
-    CONTRACT.PANIC_THRESHOLD_S + dlPessimistic * CONTRACT.GOV_SAFETY_FACTOR
-  );
-}
-
-export function marginRatio(bufferS) {
-  let t =
-    (bufferS - CONTRACT.GOV_MARGIN_BUF_LO) /
-    (CONTRACT.GOV_MARGIN_BUF_HI - CONTRACT.GOV_MARGIN_BUF_LO);
-  t = Math.min(Math.max(t, 0.0), 1.0);
-  return (
-    CONTRACT.GOV_MARGIN_RATIO_MIN +
-    t * (CONTRACT.GOV_MARGIN_RATIO_MAX - CONTRACT.GOV_MARGIN_RATIO_MIN)
-  );
-}
-
-function passthrough(targetIdx) {
-  return {
-    executedIdx: targetIdx,
-    isVetoed: false,
-    clamped: false,
-    downClamped: false,
-    violated: { margin: false, buffer: false, trend: false },
-    panic: false,
-    bufferReq: -1.0,
-  };
-}
-
-export function governor(
-  bufferS,
-  targetIdx,
-  currentIdx,
-  estMbps,
-  volatility,
-  trend,
-) {
-  const out = passthrough(targetIdx);
-
-  if (bufferS <= CONTRACT.PANIC_THRESHOLD_S) {
-    return { ...out, executedIdx: 0, isVetoed: targetIdx > 0, panic: true };
-  }
-
-  if (targetIdx < currentIdx) {
-    if (bufferS < CONTRACT.GOV_DOWN_FREE_BUFFER) return out;
-    const lowest = currentIdx - CONTRACT.GOV_MAX_DOWN_STEP;
-    if (targetIdx < lowest)
-      return { ...out, executedIdx: lowest, downClamped: true };
-    return out;
-  }
-
-  if (targetIdx === currentIdx) return out;
-
-  const proposed = Math.min(targetIdx, currentIdx + CONTRACT.GOV_MAX_UP_STEP);
-  out.clamped = proposed !== targetIdx;
-
-  const bufferReq = bufferRequirement(proposed, estMbps, volatility);
-  out.bufferReq = bufferReq;
-
-  const marginOk =
-    CONTRACT.BITRATES_MBPS[proposed] <= estMbps * marginRatio(bufferS);
-  const bufferOk = bufferS > bufferReq;
-  const trendOk =
-    trend / Math.max(estMbps, CONTRACT.GOV_EST_FLOOR) >=
-    CONTRACT.GOV_TREND_REL_MIN;
-
-  if (marginOk && bufferOk && trendOk) {
-    out.executedIdx = proposed;
-    return out;
-  }
-  return {
-    ...out,
-    executedIdx: currentIdx,
-    isVetoed: true,
-    violated: { margin: !marginOk, buffer: !bufferOk, trend: !trendOk },
-  };
-}
-
-/** full = governor V41c | panic = rem darurat saja | none = usulan apa adanya */
-export function applyGovMode(
-  mode,
-  bufferS,
-  targetIdx,
-  currentIdx,
-  estMbps,
-  volatility,
-  trend,
-) {
-  if (mode === "full")
-    return governor(bufferS, targetIdx, currentIdx, estMbps, volatility, trend);
-  const out = passthrough(targetIdx);
-  if (mode === "panic" && bufferS <= CONTRACT.PANIC_THRESHOLD_S)
-    return { ...out, executedIdx: 0, panic: true };
-  return out;
-}
 
 /** Bucket reuse — sama dengan v4/v5 + index bitrate saat ini. */
 export function bucketOf({ bufferS, estMbps, lastIdx }) {

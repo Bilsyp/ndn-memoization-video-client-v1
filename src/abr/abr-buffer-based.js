@@ -11,22 +11,36 @@
  *
  *   Buffer   = sim buffer@nogov. Sengaja TANPA governor (aturan governor juga berbasis buffer).
  *
- * Tangga bitrate, estimator, dan fungsi usulan DIPAKAI ULANG dari abr-ndnv6 (CONTRACT,
- * BandwidthEstimator, bufferBasedProposal) supaya konstanta tetap satu sumber.
+ * Tangga bitrate dan estimator DIPAKAI ULANG dari ./shared/ (CONTRACT,
+ * BandwidthEstimator); bufferBasedProposal() didefinisikan di file ini supaya konstanta tetap satu sumber.
  * Satu keputusan per segmen video. Format export JSON sama dengan abr-ndnv6.
  * =============================================================================
  */
 
-import {
-  CONTRACT,
-  BandwidthEstimator,
-  computeTrend,
-  bufferBasedProposal,
-} from "./abr-ndnv6";
+import { CONTRACT } from "./shared/contract.js";
+import { BandwidthEstimator, computeTrend } from "./shared/bandwidth-estimator.js";
 import { MemoStatsManager } from "../monitors/MemoStatsManager";
 import { LatencyMonitor } from "../monitors/LatencyMonitor";
 import { AgreementMonitor } from "../monitors/AgreementMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
+
+// =============================================================================
+// PENGUSUL — port 1:1 ModelV42.buffer_based_policy
+// =============================================================================
+/**
+ * Buffer-based: index bitrate dari isi buffer (detik) saja, tanpa melihat throughput.
+ *   buffer <= reservoir (5 s)            -> 0
+ *   buffer >= reservoir + cushion (20 s) -> index tertinggi
+ *   di antaranya                          -> floor((B - 5) / 15 × (n - 1))
+ * Port 1:1 ModelV42.buffer_based_policy (= BufferBasedManager.chooseVariant di archive/abr/, tanpa hysteresis).
+ */
+export function bufferBasedProposal(bufferS) {
+  const top = CONTRACT.NUM_ACTIONS - 1;
+  if (!(bufferS > CONTRACT.BBA_RESERVOIR_S)) return 0; // termasuk NaN
+  if (bufferS >= CONTRACT.BBA_RESERVOIR_S + CONTRACT.BBA_CUSHION_S) return top;
+  const ratio = (bufferS - CONTRACT.BBA_RESERVOIR_S) / CONTRACT.BBA_CUSHION_S;
+  return Math.floor(ratio * top);
+}
 
 export const BUFFER_MODE = Object.freeze({
   key: "BB",
