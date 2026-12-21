@@ -22,6 +22,10 @@
  *     throughput nyata); dihitung di counters.sizeMismatch + warning, supaya tidak macet di asumsi awal
  *   - ada decision log / exportRun dengan format yang sama seperti manager lain
  * Estimator RobustMPC dipakai untuk keputusan; EWMA shared hanya dicatat (shared_est_mbps).
+ * CATATAN PENCATATAN: ini RobustMPC versi CLIENT (keputusan dihitung di browser, tanpa bridge/inference server).
+ *   lat_total_ms dan lat_inference_ms di decision log sengaja di-hardcode null (belum diukur; tidak ada
+ *   latensi inferensi/bridge untuk mode ini). Waktu hitung MPC sendiri belum dicatat. Sama untuk ai_confidence,
+ *   ai_margin, shadow_ai_idx, agree (tidak berlaku).
  * Asumsi: video = playlist.mpd (47 segmen, 4 resolusi), 1x, tanpa prefetch paralel video.
  * =============================================================================
  */
@@ -295,8 +299,8 @@ export default class RobustMpcAbrManager {
       panic: false,
       violated: { margin: false, buffer: false, trend: false },
       buffer_req: -1.0,
-      lat_total_ms: null,
-      lat_inference_ms: null,
+      lat_total_ms: null, // di-hardcode: belum diukur (RobustMPC versi client, tanpa bridge)
+      lat_inference_ms: null, // di-hardcode: tidak ada inferensi model
       ai_confidence: null,
       ai_margin: null,
       fallback_reason: null,

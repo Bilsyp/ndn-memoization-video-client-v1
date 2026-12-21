@@ -151,6 +151,7 @@ bukan EWMA shared. Tanpa governor dan tanpa bridge. Action index = posisi di `[2
 Sampel diambil dari `segmentDownloaded` (nomor segmen dan tinggi di-parse dari `request.uris`). Kalau ukuran byte tidak sama dengan
 `segment_sizes.json`, sampel tetap dipakai tapi dihitung di `counters.sizeMismatch` dan dicetak warning (video bukan file yang sama).
 Data dibuat ulang dengan `segment_sizes.py`.
+Catatan pencatatan: ini RobustMPC versi client; `lat_total_ms` dan `lat_inference_ms` di decision log masih di-hardcode `null` (latensi keputusan belum diukur).
 
 Parameter URL:
 
