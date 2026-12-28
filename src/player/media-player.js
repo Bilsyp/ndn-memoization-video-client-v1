@@ -11,6 +11,8 @@
  *   RATE      Rate-based         (abr-rate-based, tanpa governor) via NDN — tanpa RL, tanpa bridge (= sim rate@nogov)
  *   RATE_GOV  Rate-based + Gov   (abr-rate-based, governor V41c)  via NDN — tanpa RL, tanpa bridge (= sim rate@gov)
  *   BUFFER    Buffer-based       (abr-buffer-based)   via NDN  — tanpa RL, tanpa bridge (= sim buffer@nogov)
+ *   BOLA      BOLA-BASIC         (abr-bola, gp gaya dash.js ~0.99)  via NDN  — tanpa RL, tanpa bridge, tanpa governor
+ *   BOLA_GP5  BOLA-BASIC gp=5    (abr-bola, gp tetap 5, Vp ~4.30)   via NDN  — varian lebih konservatif
  *   ROBUST_MPC RobustMPC         (abr-robust-mpc)     via NDN  — tanpa RL, tanpa bridge, tanpa governor (MPC 5 segmen, estimator sendiri)
  *
  *   Ablation (R, BB, A, RG, B, C, D) = semua mode di atas (manager v6 / rate-based / buffer-based), pengolahan keputusan sesuai
@@ -48,6 +50,7 @@ import NdnAbrV6 from "../abr/abr-ndnv6.js";
 import RateBasedAbr from "../abr/abr-rate-based.js";
 import BufferBasedAbr from "../abr/abr-buffer-based.js";
 import RobustMpcAbr from "../abr/abr-robust-mpc.js";
+import BolaAbr from "../abr/abr-bola.js";
 import { QoEMonitor } from "../monitors/QoEMonitor";
 import { GovernorMonitor } from "../monitors/GovernorMonitor";
 
@@ -76,6 +79,10 @@ const bufferBased = (modeKey) => (player, runId) =>
 
 const robustMpc = (modeKey) => (player, runId) =>
   new RobustMpcAbr(player, shakaNDN, { runId, modeKey });
+
+// gp = undefined -> diturunkan dari minBufferS (gaya dash.js); angka -> gp tetap
+const bola = (modeKey, gp) => (player, runId) =>
+  new BolaAbr(player, shakaNDN, { runId, modeKey, gp });
 
 export const PLAYER_MODES = {
   V42_A: {
@@ -142,6 +149,20 @@ export const PLAYER_MODES = {
     transport: "ndn",
     family: "mpc",
     create: robustMpc("ROBUST_MPC"),
+  },
+  // BOLA-BASIC (Spiteri 2016, Eq. 9): utilitas log pada bitrate nominal MPD, hanya dari buffer (tanpa throughput).
+  // WAIT hanya rekomendasi; berhenti mengunduh diatur Shaka lewat bufferingGoal (30 dtk = target BOLA).
+  BOLA: {
+    label: "BOLA-BASIC",
+    transport: "ndn",
+    family: "bola",
+    create: bola("BOLA"),
+  },
+  BOLA_GP5: {
+    label: "BOLA-BASIC (gp=5)",
+    transport: "ndn",
+    family: "bola",
+    create: bola("BOLA_GP5", 5),
   },
   // ---- Di luar ablation ----
   NDN_RL: {
@@ -425,7 +446,7 @@ function resetAbrPanels(abr, runId) {
   } else {
     GovernorMonitor.showUnavailable(
       "Not used in this mode",
-      "Modes without Governor (PPO · Server/Memoization/Client, Rate-Based, Buffer-Based, RobustMPC) and the legacy V39 player do not run the V42 governor.",
+      "Modes without Governor (PPO · Server/Memoization/Client, Rate-Based, Buffer-Based, RobustMPC, BOLA) and the legacy V39 player do not run the V42 governor.",
     );
   }
 }

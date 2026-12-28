@@ -142,6 +142,8 @@ server via bridge), NDN (keputusan dipakai ulang lewat memo NDN), Browser (ONNX 
 | `BUFFER` | Buffer | `abr-buffer-based` | tidak |
 | `RATE_GOV` | Rate+G | `abr-rate-based` | tidak |
 | `ROBUST_MPC` | RobustMPC | `abr-robust-mpc` | tidak |
+| `BOLA` | BOLA-BASIC | `abr-bola` | tidak |
+| `BOLA_GP5` | BOLA-BASIC gp=5 | `abr-bola` | tidak |
 | `NDN_RL` | Legacy V39 | `abr-ndnv4` | ya (`wss://bridge.ryvo.fun/ws/`, hardcode) |
 
 **RobustMPC** (`ROBUST_MPC`, `src/abr/abr-robust-mpc.js`, inti di `src/abr/robust-mpc/`): MPC 5 segmen dengan ukuran segmen asli
@@ -152,6 +154,15 @@ Sampel diambil dari `segmentDownloaded` (nomor segmen dan tinggi di-parse dari `
 `segment_sizes.json`, sampel tetap dipakai tapi dihitung di `counters.sizeMismatch` dan dicetak warning (video bukan file yang sama).
 Data dibuat ulang dengan `segment_sizes.py`.
 Catatan pencatatan: ini RobustMPC versi client; `lat_total_ms` dan `lat_inference_ms` di decision log masih di-hardcode `null` (latensi keputusan belum diukur).
+
+**BOLA-BASIC** (`BOLA`, `BOLA_GP5`, `src/abr/abr-bola.js`): Spiteri et al. (INFOCOM 2016) Eq. 9, keputusan murni dari buffer.
+Per segmen memilih bitrate yang memaksimalkan `(Vp·(u_i + gp) − Q) / S_i` dengan `u_i = ln(b_i / b_240p)` dan `S_i` = bitrate nominal MPD
+(0.40 / 0.71 / 1.40 / 2.90 Mbps). `Vp = bufferTargetS / (u_max + gp)`, jadi ambang WAIT bitrate tertinggi = 30 dtk = `bufferingGoal`.
+- `BOLA`: `gp` diturunkan seperti `BolaRule.js` dash.js (terendah pada buffer 10 dtk, tertinggi pada 30 dtk): `gp ≈ 0.99`, `Vp ≈ 10.1`,
+  titik pindah 240→360→480→720p di buffer ≈ 2.5 / 8.7 / 15.8 dtk.
+- `BOLA_GP5`: `gp = 5` tetap (`Vp ≈ 4.30`), titik pindah ≈ 18.3 / 20.9 / 23.9 dtk (lebih konservatif, startup lebih lambat).
+WAIT hanya rekomendasi (tercatat di decision log); Shaka tetap mengatur permintaan lewat `bufferingGoal` (jaga ≥ 30; ada warning kalau lebih kecil).
+Tidak ada placeholder buffer, penjaga osilasi, startup berbasis throughput, atau abandon (itu BOLA-E/O dash.js). EWMA hanya untuk telemetri.
 
 Parameter URL:
 
