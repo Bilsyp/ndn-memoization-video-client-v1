@@ -1,0 +1,4052 @@
+{
+ "contract_version": "v43-final-governor-1",
+ "base": "governor default V42 TIDAK berubah; ini governor opsional untuk model V43 pure",
+ "ladder_mbps_nominal": [
+  0.400643,
+  0.711692,
+  1.395554,
+  2.901659
+ ],
+ "levels": [
+  "240p",
+  "360p",
+  "480p",
+  "720p"
+ ],
+ "mpd_id_by_action": [
+  1,
+  4,
+  3,
+  2
+ ],
+ "loads": {
+  "include_audio": true,
+  "source": "segment_sizes.json + audio sizes + segment_durations.json",
+  "formula": "(video_bytes + audio_bytes) * 8 / 1e6 / seg_duration_s"
+ },
+ "constants": {
+  "predstall_k": 1.0,
+  "request_rtt_s": 0.08,
+  "est_floor_mbps": 0.1,
+  "margin_ratio_min": 1.0,
+  "margin_ratio_max": 1.3,
+  "margin_buf_lo_s": 15.0,
+  "margin_buf_hi_s": 30.0
+ },
+ "governors": {
+  "g6": {
+   "title": "Prediksi macet",
+   "role": "default aman",
+   "opts": {
+    "no_panic": true,
+    "no_clamp": true,
+    "disable": [
+     "buffer",
+     "margin",
+     "trend"
+    ],
+    "predstall": 1.0
+   }
+  },
+  "g3": {
+   "title": "Cek kecepatan (margin beban segmen nyata)",
+   "role": "pembanding",
+   "opts": {
+    "no_panic": true,
+    "no_clamp": true,
+    "disable": [
+     "buffer",
+     "trend"
+    ],
+    "margin_load": "actual"
+   }
+  },
+  "c1": {
+   "title": "Gabungan G6 + G3",
+   "role": "kandidat jaringan buruk",
+   "opts": {
+    "no_panic": true,
+    "no_clamp": true,
+    "disable": [
+     "buffer",
+     "trend"
+    ],
+    "margin_load": "actual",
+    "predstall": 1.0
+   }
+  }
+ },
+ "algorithm": [
+  "Input per keputusan: target_idx (usulan PPO, 0..3 urut 240p,360p,480p,720p), current_idx (level terakhir), buffer_s, est_mbps (estimator EWMA V42), seg_duration_s, loads[4] (Mbps beban segmen BERIKUTNYA per level).",
+  "loads[l] = (bytes_video[l][seg] + bytes_audio[seg]) * 8 / 1e6 / seg_duration_s  (audio ikut dihitung; lihat loads.*).",
+  "margin_ratio(b) = 1.0 + clip((b - 15) / (30 - 15), 0, 1) * (1.3 - 1.0).",
+  "predicted_download_s(l) = loads[l] * seg_duration_s / max(est_mbps, 0.1) + request_rtt_s.",
+  "predstall_ceiling = level tertinggi l >= 1 dengan predicted_download_s(l) * K <= buffer_s; kalau tidak ada, 0.",
+  "G6 (predstall): executed = min(target_idx, predstall_ceiling). Berlaku untuk tahan, naik, dan turun. Tanpa panic, tanpa clamp.",
+  "G3 (margin aktual): jika target_idx > current_idx dan loads[target_idx] > est_mbps * margin_ratio(buffer_s): executed = current_idx (ditolak); selain itu executed = target_idx (boleh loncat lebih dari satu level). Turun/tahan dieksekusi apa adanya.",
+  "C1 = G3 dulu (keputusan naik), lalu G6 membatasi hasilnya: executed = min(hasil G3, predstall_ceiling).",
+  "Tidak ada aturan panic, buffer gate, trend gate, atau clamp 1-step pada ketiganya."
+ ],
+ "vectors": [
+  {
+   "governor": "g6",
+   "segment": 44,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3859861557788945,
+    0.6152878643216081,
+    1.029313190954774,
+    2.035153592964824
+   ],
+   "buffer_s": 31.02742760980774,
+   "est_mbps": 0.4948551008924348,
+   "volatility": 0.7861981008566358,
+   "trend": 0.018043080779231543,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 6,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4818912462760675,
+    0.8075365292949355,
+    1.387897999006951,
+    2.690776251241311
+   ],
+   "buffer_s": 15.568512242015466,
+   "est_mbps": 0.41328601794026965,
+   "volatility": 0.40056867529438195,
+   "trend": -0.008775546738982046,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 23,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4053264001986097,
+    0.665737125124131,
+    1.1487718818272095,
+    2.3037764498510427
+   ],
+   "buffer_s": 29.779202953637697,
+   "est_mbps": 0.35312552189589336,
+   "volatility": 0.1441908304720601,
+   "trend": -0.3802339444331109,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 2.5744441013568515,
+   "est_mbps": 1.8313198386963763,
+   "volatility": 0.46270588193956247,
+   "trend": -0.459040729651618,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 46,
+   "seg_duration_s": 4.835,
+   "loads": [
+    0.2509856101344364,
+    0.3545719596690797,
+    0.5624660651499482,
+    0.9882265615305067
+   ],
+   "buffer_s": 0.9620107199265532,
+   "est_mbps": 0.6520486459564097,
+   "volatility": 0.0033608178468683583,
+   "trend": 0.26531696021495216,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 25,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.440215703517588,
+    0.7422265577889448,
+    1.2819684673366836,
+    2.541618718592965
+   ],
+   "buffer_s": 4.401660769904144,
+   "est_mbps": 1.9093343797841393,
+   "volatility": 0.6675938526256714,
+   "trend": -0.46414340343854465,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 34,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3654757547169811,
+    0.5921800248262165,
+    0.9978491410129094,
+    1.937832457795432
+   ],
+   "buffer_s": 14.450562360566304,
+   "est_mbps": 0.1898535708757956,
+   "volatility": 0.3488686209996558,
+   "trend": 0.17300687510105558,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 17,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.376862135678392,
+    0.6143841457286433,
+    1.0786526884422112,
+    2.1917960050251257
+   ],
+   "buffer_s": 21.799833860212203,
+   "est_mbps": 1.6634993662490258,
+   "volatility": 0.574196922709499,
+   "trend": -0.13899227296152453,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 26,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4150106107249255,
+    0.7120560923535253,
+    1.2247138877855013,
+    2.4072235203574976
+   ],
+   "buffer_s": 16.099931924159264,
+   "est_mbps": 7.039293480469758,
+   "volatility": 0.19350363362029202,
+   "trend": -0.23839270979611485,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 23,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4053264001986097,
+    0.665737125124131,
+    1.1487718818272095,
+    2.3037764498510427
+   ],
+   "buffer_s": 26.901486417491057,
+   "est_mbps": 6.42710727201597,
+   "volatility": 0.8135251093763342,
+   "trend": -0.11057276822998773,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 26,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4150106107249255,
+    0.7120560923535253,
+    1.2247138877855013,
+    2.4072235203574976
+   ],
+   "buffer_s": 4.639528423722622,
+   "est_mbps": 5.044944475365531,
+   "volatility": 0.5774145347002327,
+   "trend": -0.3342201429453169,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 46,
+   "seg_duration_s": 4.835,
+   "loads": [
+    0.2509856101344364,
+    0.3545719596690797,
+    0.5624660651499482,
+    0.9882265615305067
+   ],
+   "buffer_s": 1.5222914676495636,
+   "est_mbps": 0.9635200325651097,
+   "volatility": 0.49287167929236175,
+   "trend": 0.31563790752808407,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 1.8609263628260198,
+   "est_mbps": 7.020289654288925,
+   "volatility": 0.591984657034663,
+   "trend": -0.26997828227957854,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 23.673687466790874,
+   "est_mbps": 0.6164394153391052,
+   "volatility": 0.4671886378463911,
+   "trend": -0.06177909907596494,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 46,
+   "seg_duration_s": 4.835,
+   "loads": [
+    0.2509856101344364,
+    0.3545719596690797,
+    0.5624660651499482,
+    0.9882265615305067
+   ],
+   "buffer_s": 4.667096961537142,
+   "est_mbps": 3.7659111029922223,
+   "volatility": 0.12308764638832338,
+   "trend": -0.2573869431529632,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 45,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4246048492462312,
+    0.7342056532663318,
+    1.1879431407035177,
+    2.461880829145729
+   ],
+   "buffer_s": 3.142309739331454,
+   "est_mbps": 2.6892568592840567,
+   "volatility": 0.20378113442742968,
+   "trend": 0.10885193975662628,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 1.7303071955623923,
+   "est_mbps": 0.5799470970603714,
+   "volatility": 0.24437215782790675,
+   "trend": -0.4610504820874466,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 9,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4383342964824121,
+    0.7236729899497488,
+    1.2741533919597992,
+    2.551443844221106
+   ],
+   "buffer_s": 27.930810474320015,
+   "est_mbps": 2.8764024199980014,
+   "volatility": 0.5225875774675404,
+   "trend": -0.16286757951905603,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 17,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.376862135678392,
+    0.6143841457286433,
+    1.0786526884422112,
+    2.1917960050251257
+   ],
+   "buffer_s": 2.748614084874461,
+   "est_mbps": 1.1838391335786334,
+   "volatility": 0.8558443760236648,
+   "trend": 0.003997379073977928,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 31,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.37689501986097323,
+    0.6522364299900695,
+    1.1451238182720953,
+    2.204304751737835
+   ],
+   "buffer_s": 29.431214169231602,
+   "est_mbps": 0.5631598906362677,
+   "volatility": 0.35844800371143354,
+   "trend": -0.4135724052407741,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 22,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.430742090367428,
+    0.757683897715988,
+    1.283756588877855,
+    2.4943305710029793
+   ],
+   "buffer_s": 4.577321985619541,
+   "est_mbps": 1.655071909504075,
+   "volatility": 0.4312768454006623,
+   "trend": -0.43620729074436243,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 17,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.376862135678392,
+    0.6143841457286433,
+    1.0786526884422112,
+    2.1917960050251257
+   ],
+   "buffer_s": 4.806754223682285,
+   "est_mbps": 1.875538876023991,
+   "volatility": 0.16550045685872206,
+   "trend": 0.13643524889907496,
+   "target_idx": 2,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 0,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4629902,
+    0.8095357999999999,
+    1.3786606000000001,
+    2.5953326
+   ],
+   "buffer_s": 12.26409905050446,
+   "est_mbps": 5.6683145586494454,
+   "volatility": 0.7218329201975554,
+   "trend": -0.010137130430211696,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 10.404311467122938,
+   "est_mbps": 0.4098476453627063,
+   "volatility": 0.2237127958880846,
+   "trend": 0.20415329238994148,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 11,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3895265988083416,
+    0.6963722790466732,
+    1.2546149801390267,
+    2.639905148957299
+   ],
+   "buffer_s": 2.9519393391742588,
+   "est_mbps": 0.16311292261658636,
+   "volatility": 0.2795131773478754,
+   "trend": 0.2344329161656215,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 30,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3913903525322741,
+    0.635333947368421,
+    1.0544862810327706,
+    2.0380191509433967
+   ],
+   "buffer_s": 13.825053601697947,
+   "est_mbps": 1.472550707226187,
+   "volatility": 0.03571777661310001,
+   "trend": 0.2620857340573507,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 42,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3870304716981132,
+    0.6714396077457795,
+    1.1748024677259186,
+    2.3851555958291955
+   ],
+   "buffer_s": 16.360063957245643,
+   "est_mbps": 0.23482988227174822,
+   "volatility": 0.5639506373953089,
+   "trend": 0.2519182431015582,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 31,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.37689501986097323,
+    0.6522364299900695,
+    1.1451238182720953,
+    2.204304751737835
+   ],
+   "buffer_s": 25.337183134763105,
+   "est_mbps": 5.016214735017813,
+   "volatility": 0.17755431284857187,
+   "trend": -0.45404832218163205,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 12,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.40632947236180905,
+    0.6989316834170854,
+    1.1989855527638191,
+    2.451156809045226
+   ],
+   "buffer_s": 26.44765844059797,
+   "est_mbps": 3.9713709120023015,
+   "volatility": 0.7231614292172955,
+   "trend": -0.19741763755099734,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 14,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4441156752730884,
+    0.7477407000993048,
+    1.4109351390268123,
+    3.0145244141012912
+   ],
+   "buffer_s": 10.534047001725693,
+   "est_mbps": 1.9954225967005734,
+   "volatility": 0.193208645469387,
+   "trend": -0.41783671376004283,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 42,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3870304716981132,
+    0.6714396077457795,
+    1.1748024677259186,
+    2.3851555958291955
+   ],
+   "buffer_s": 18.260401998474777,
+   "est_mbps": 0.22422758937389028,
+   "volatility": 0.34252628715048844,
+   "trend": 0.024316311123379685,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 31,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.37689501986097323,
+    0.6522364299900695,
+    1.1451238182720953,
+    2.204304751737835
+   ],
+   "buffer_s": 20.79043317894869,
+   "est_mbps": 0.35277335136277876,
+   "volatility": 0.2226686324550938,
+   "trend": -0.20574178411354807,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 27,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3970578798411122,
+    0.6690912462760675,
+    1.1309001837140018,
+    2.235702567030785
+   ],
+   "buffer_s": 3.763660681835028,
+   "est_mbps": 0.20418041907649662,
+   "volatility": 0.6868628562613331,
+   "trend": 0.014399772468617088,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 0.40631155557995235,
+   "est_mbps": 0.507296585948604,
+   "volatility": 0.7495148790018609,
+   "trend": -0.20527412339774823,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 0,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4629902,
+    0.8095357999999999,
+    1.3786606000000001,
+    2.5953326
+   ],
+   "buffer_s": 15.014960680778549,
+   "est_mbps": 0.22043372978696876,
+   "volatility": 0.6545922990646895,
+   "trend": -0.13907512848272494,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 20.3755246812059,
+   "est_mbps": 3.0494643027475403,
+   "volatility": 0.17175438314070945,
+   "trend": -0.08080411386612146,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 9,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4383342964824121,
+    0.7236729899497488,
+    1.2741533919597992,
+    2.551443844221106
+   ],
+   "buffer_s": 13.685404257329932,
+   "est_mbps": 3.6048781669962953,
+   "volatility": 0.5800694607211273,
+   "trend": -0.5450265034017179,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 29,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37252846733668343,
+    0.5965236432160804,
+    1.001725653266332,
+    1.9625634422110552
+   ],
+   "buffer_s": 17.90038430412874,
+   "est_mbps": 1.9208485203169154,
+   "volatility": 0.16600107820192103,
+   "trend": -0.06108012771688387,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 15,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.42252441410129093,
+    0.7065347418073485,
+    1.2776600645481628,
+    2.5633943247269118
+   ],
+   "buffer_s": 18.395418647398827,
+   "est_mbps": 0.17126478578485987,
+   "volatility": 0.7598881047703436,
+   "trend": 0.15200619126813114,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 45,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4246048492462312,
+    0.7342056532663318,
+    1.1879431407035177,
+    2.461880829145729
+   ],
+   "buffer_s": 15.258434775935829,
+   "est_mbps": 5.807688151279695,
+   "volatility": 0.34868906757958,
+   "trend": -0.06631030543169351,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 43,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39936016385302886,
+    0.663280719960278,
+    1.180191941410129,
+    2.5705395084409135
+   ],
+   "buffer_s": 26.506468006000805,
+   "est_mbps": 5.833347343623014,
+   "volatility": 0.1110432728498169,
+   "trend": -0.4120589579297516,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 0.8840377956844803,
+   "est_mbps": 2.964951672477259,
+   "volatility": 0.17150152334230204,
+   "trend": 0.13827582471401384,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 10.65116653290386,
+   "est_mbps": 0.5224466512625836,
+   "volatility": 0.2810076067575261,
+   "trend": 0.3839001815531369,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 34,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3654757547169811,
+    0.5921800248262165,
+    0.9978491410129094,
+    1.937832457795432
+   ],
+   "buffer_s": 4.976808297144984,
+   "est_mbps": 0.3998774240935652,
+   "volatility": 0.35469922925247116,
+   "trend": -0.17790173908248466,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 19,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4488743644488579,
+    0.7299039572989076,
+    1.277467810327706,
+    2.6240481479642503
+   ],
+   "buffer_s": 2.516682239932035,
+   "est_mbps": 4.593372485465617,
+   "volatility": 0.4358184917705382,
+   "trend": -0.15125136880228907,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 2.634686000250286,
+   "est_mbps": 1.8262825553123556,
+   "volatility": 0.48258727158714104,
+   "trend": -0.025190911059952806,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 12.263832815640853,
+   "est_mbps": 7.376554686541823,
+   "volatility": 0.847432172570326,
+   "trend": -0.42271022584683654,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 2.532380080940654,
+   "est_mbps": 0.17623191016610937,
+   "volatility": 0.28381573299094326,
+   "trend": 0.6773191597282594,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 24,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4113449497487437,
+    0.718278015075377,
+    1.242479824120603,
+    2.613486859296483
+   ],
+   "buffer_s": 2.3253172704877025,
+   "est_mbps": 4.052653519793965,
+   "volatility": 0.6849627952763812,
+   "trend": -0.3452740563932585,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 32,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.395745351758794,
+    0.6593819346733668,
+    1.1454892713567841,
+    2.2601746984924627
+   ],
+   "buffer_s": 13.352814457974834,
+   "est_mbps": 3.038148066423873,
+   "volatility": 0.1492535661917951,
+   "trend": -0.10174369714261984,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 45,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4246048492462312,
+    0.7342056532663318,
+    1.1879431407035177,
+    2.461880829145729
+   ],
+   "buffer_s": 4.683215783261755,
+   "est_mbps": 0.21587633039455106,
+   "volatility": 0.8688849381761165,
+   "trend": -0.23523902214476816,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 4.008983133342693,
+   "est_mbps": 6.572219069983133,
+   "volatility": 0.3901422042857187,
+   "trend": 0.24164131814838674,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 11,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3895265988083416,
+    0.6963722790466732,
+    1.2546149801390267,
+    2.639905148957299
+   ],
+   "buffer_s": 14.180748157282126,
+   "est_mbps": 1.345477413771737,
+   "volatility": 0.6922545316813196,
+   "trend": -0.33793712542539567,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 37,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37827721105527645,
+    0.6327447487437186,
+    1.1072468592964824,
+    2.3084335929648243
+   ],
+   "buffer_s": 4.791750144976455,
+   "est_mbps": 2.6320749665119694,
+   "volatility": 0.4709689829694825,
+   "trend": 0.2951264725200083,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 44,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3859861557788945,
+    0.6152878643216081,
+    1.029313190954774,
+    2.035153592964824
+   ],
+   "buffer_s": 37.2845556683528,
+   "est_mbps": 0.9080509280122098,
+   "volatility": 0.5679656209440295,
+   "trend": -0.1608431897829277,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 37,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37827721105527645,
+    0.6327447487437186,
+    1.1072468592964824,
+    2.3084335929648243
+   ],
+   "buffer_s": 7.8219671734739205,
+   "est_mbps": 0.32943089598191183,
+   "volatility": 0.4088616768058246,
+   "trend": 0.001052445439188134,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 18.632646968159815,
+   "est_mbps": 3.893671029740777,
+   "volatility": 0.6102824724116669,
+   "trend": -0.06818490196716094,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 29.771690211885957,
+   "est_mbps": 0.9592800199275708,
+   "volatility": 0.6799113809980665,
+   "trend": 0.015586550854842151,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 7,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4297379195630585,
+    0.7270407994041707,
+    1.2959067378351539,
+    2.542398892750745
+   ],
+   "buffer_s": 25.70480805397424,
+   "est_mbps": 0.8882975999861771,
+   "volatility": 0.641601845756845,
+   "trend": -0.01776505028242116,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g6",
+   "segment": 13,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37350615577889446,
+    0.6266245477386935,
+    1.1729690703517588,
+    2.5627982160804024
+   ],
+   "buffer_s": 26.589555422141903,
+   "est_mbps": 1.5274418875749853,
+   "volatility": 0.3785663794589365,
+   "trend": -0.21645442093806064,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 29,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37252846733668343,
+    0.5965236432160804,
+    1.001725653266332,
+    1.9625634422110552
+   ],
+   "buffer_s": 2.1537246232011564,
+   "est_mbps": 0.8886171887644028,
+   "volatility": 0.3344648074438075,
+   "trend": 0.5583608360735186,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 13,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37350615577889446,
+    0.6266245477386935,
+    1.1729690703517588,
+    2.5627982160804024
+   ],
+   "buffer_s": 27.687972087027987,
+   "est_mbps": 1.0689091806910012,
+   "volatility": 0.616987032406341,
+   "trend": -0.4672386318294531,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 10,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.40507535749751733,
+    0.6847734707050646,
+    1.2011619513406158,
+    2.412694026812314
+   ],
+   "buffer_s": 2.4726347864373457,
+   "est_mbps": 4.037668743579825,
+   "volatility": 0.7448213230863288,
+   "trend": -0.4171307329388975,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 31,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.37689501986097323,
+    0.6522364299900695,
+    1.1451238182720953,
+    2.204304751737835
+   ],
+   "buffer_s": 21.835559063218145,
+   "est_mbps": 0.5281929617091481,
+   "volatility": 0.6358758941910406,
+   "trend": -0.08562474816475216,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 11.249078257218063,
+   "est_mbps": 2.267156929835646,
+   "volatility": 0.22154729366805515,
+   "trend": -0.11809701357029528,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 12,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.40632947236180905,
+    0.6989316834170854,
+    1.1989855527638191,
+    2.451156809045226
+   ],
+   "buffer_s": 19.061480902985135,
+   "est_mbps": 1.84437922806696,
+   "volatility": 0.18285105741768468,
+   "trend": 0.5600200363057086,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 1.2815619158007296,
+   "est_mbps": 3.2288776352512376,
+   "volatility": 0.6386102430163637,
+   "trend": 0.18183202534650525,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 3.841275766950364,
+   "est_mbps": 2.040164507143583,
+   "volatility": 0.5588161025509206,
+   "trend": 0.07017039996287268,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 17.504855589027287,
+   "est_mbps": 0.26353985539174446,
+   "volatility": 0.397198975539101,
+   "trend": 0.0274522343579944,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 0.8686070625663589,
+   "est_mbps": 0.16620067702213465,
+   "volatility": 0.16536520645304648,
+   "trend": 0.02750561780621963,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 2.2908661027118598,
+   "est_mbps": 3.5045735360843717,
+   "volatility": 0.16566049932921953,
+   "trend": -0.49938051203815936,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 6.436598167487486,
+   "est_mbps": 5.2377990550649685,
+   "volatility": 0.6014897665539334,
+   "trend": 0.12919177322493308,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 46,
+   "seg_duration_s": 4.835,
+   "loads": [
+    0.2509856101344364,
+    0.3545719596690797,
+    0.5624660651499482,
+    0.9882265615305067
+   ],
+   "buffer_s": 8.55326329307121,
+   "est_mbps": 5.088064515131418,
+   "volatility": 0.10292142637297742,
+   "trend": 0.282763444268406,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 22.238500352834965,
+   "est_mbps": 2.1195687437086677,
+   "volatility": 0.6105649801465013,
+   "trend": -0.1112536062535179,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 42,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3870304716981132,
+    0.6714396077457795,
+    1.1748024677259186,
+    2.3851555958291955
+   ],
+   "buffer_s": 20.51508959738136,
+   "est_mbps": 2.670892855321925,
+   "volatility": 0.6245289685750802,
+   "trend": 0.12760750428383102,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 44,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3859861557788945,
+    0.6152878643216081,
+    1.029313190954774,
+    2.035153592964824
+   ],
+   "buffer_s": 12.644460496577526,
+   "est_mbps": 0.31212543793777764,
+   "volatility": 0.2735262261107447,
+   "trend": 0.3212837327197258,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 0,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4629902,
+    0.8095357999999999,
+    1.3786606000000001,
+    2.5953326
+   ],
+   "buffer_s": 4.492928315215506,
+   "est_mbps": 0.7456059390991802,
+   "volatility": 0.0029490677222806182,
+   "trend": 0.09252288792510256,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 3,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.3778254,
+    0.5985102,
+    1.0111758,
+    1.8612814
+   ],
+   "buffer_s": 3.9974579914222934,
+   "est_mbps": 0.43471508684167615,
+   "volatility": 0.8452978482896615,
+   "trend": 0.11429931655912146,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 19,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4488743644488579,
+    0.7299039572989076,
+    1.277467810327706,
+    2.6240481479642503
+   ],
+   "buffer_s": 4.075179346039162,
+   "est_mbps": 0.172548844508377,
+   "volatility": 0.49507069103760937,
+   "trend": 0.5102190621030089,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 9,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4383342964824121,
+    0.7236729899497488,
+    1.2741533919597992,
+    2.551443844221106
+   ],
+   "buffer_s": 3.8234653169636563,
+   "est_mbps": 1.828973693043044,
+   "volatility": 0.40923928838010254,
+   "trend": 0.5872335644685271,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 17.565232273985735,
+   "est_mbps": 2.679346841046125,
+   "volatility": 0.6285834870652987,
+   "trend": -0.05581088872109854,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 15,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.42252441410129093,
+    0.7065347418073485,
+    1.2776600645481628,
+    2.5633943247269118
+   ],
+   "buffer_s": 24.616144271128253,
+   "est_mbps": 0.4543359197464857,
+   "volatility": 0.4223568535819324,
+   "trend": -0.45672833269429286,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 17,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.376862135678392,
+    0.6143841457286433,
+    1.0786526884422112,
+    2.1917960050251257
+   ],
+   "buffer_s": 1.5274555580700677,
+   "est_mbps": 0.4408505350283158,
+   "volatility": 0.15567220141332896,
+   "trend": -0.27349954528278664,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 21,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4449851507537688,
+    0.7759198241206031,
+    1.3354148994974875,
+    2.657423341708543
+   ],
+   "buffer_s": 3.6938525554224197,
+   "est_mbps": 1.460035209987264,
+   "volatility": 0.4560530983602881,
+   "trend": -0.10538330645621,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 11.33161489548307,
+   "est_mbps": 1.5971024992317533,
+   "volatility": 0.7787807588474156,
+   "trend": 0.5997025992683808,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 22,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.430742090367428,
+    0.757683897715988,
+    1.283756588877855,
+    2.4943305710029793
+   ],
+   "buffer_s": 30.401681163961968,
+   "est_mbps": 0.4301491756351187,
+   "volatility": 0.7313785067899512,
+   "trend": -0.24874488534547443,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 35,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4433657249255213,
+    0.7631798262164845,
+    1.3466682075471696,
+    2.6026697964250247
+   ],
+   "buffer_s": 17.84401668118414,
+   "est_mbps": 0.2760369402444027,
+   "volatility": 0.07370267057791492,
+   "trend": -0.10047083961404223,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 26,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4150106107249255,
+    0.7120560923535253,
+    1.2247138877855013,
+    2.4072235203574976
+   ],
+   "buffer_s": 12.94515446556888,
+   "est_mbps": 2.9868717630680446,
+   "volatility": 0.5303563698166159,
+   "trend": -0.10571153941954395,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 2.9136312711739714,
+   "est_mbps": 1.7595025330179508,
+   "volatility": 0.7352644881918887,
+   "trend": -0.03343550373928307,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 17.445608213402206,
+   "est_mbps": 1.2930160388977547,
+   "volatility": 0.617994335891634,
+   "trend": -0.15246671978417417,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 14.990389241762577,
+   "est_mbps": 0.2992529568977502,
+   "volatility": 0.764239648436979,
+   "trend": -0.05823257616759692,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 25,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.440215703517588,
+    0.7422265577889448,
+    1.2819684673366836,
+    2.541618718592965
+   ],
+   "buffer_s": 0.9624730652421615,
+   "est_mbps": 0.19828066104378736,
+   "volatility": 0.15415120169240087,
+   "trend": -0.18135295322825834,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 27,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3970578798411122,
+    0.6690912462760675,
+    1.1309001837140018,
+    2.235702567030785
+   ],
+   "buffer_s": 17.07223743610099,
+   "est_mbps": 7.450146709324784,
+   "volatility": 0.6756499318839507,
+   "trend": -0.5407308767521727,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 12,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.40632947236180905,
+    0.6989316834170854,
+    1.1989855527638191,
+    2.451156809045226
+   ],
+   "buffer_s": 3.906982410556781,
+   "est_mbps": 0.2860230159995309,
+   "volatility": 0.41017553609193247,
+   "trend": 0.0892095788400034,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 23,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4053264001986097,
+    0.665737125124131,
+    1.1487718818272095,
+    2.3037764498510427
+   ],
+   "buffer_s": 0.6955925660428003,
+   "est_mbps": 0.3548655139532369,
+   "volatility": 0.11709451464772906,
+   "trend": 0.5536601131869952,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 19,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4488743644488579,
+    0.7299039572989076,
+    1.277467810327706,
+    2.6240481479642503
+   ],
+   "buffer_s": 1.356441940941271,
+   "est_mbps": 3.0219506962013485,
+   "volatility": 0.23025434410549114,
+   "trend": -0.08736813955177943,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 36.72274023794104,
+   "est_mbps": 2.799622993499808,
+   "volatility": 0.22780528458440563,
+   "trend": -0.07159816943152887,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 14,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4441156752730884,
+    0.7477407000993048,
+    1.4109351390268123,
+    3.0145244141012912
+   ],
+   "buffer_s": 5.836060761304389,
+   "est_mbps": 0.9936143479150993,
+   "volatility": 0.11853836785689154,
+   "trend": 0.46620530058261994,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 9,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4383342964824121,
+    0.7236729899497488,
+    1.2741533919597992,
+    2.551443844221106
+   ],
+   "buffer_s": 4.528777093113722,
+   "est_mbps": 0.5606339668535264,
+   "volatility": 0.8441632441809285,
+   "trend": 0.199061886951477,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 16,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4333204271356784,
+    0.6913674623115579,
+    1.1978920854271358,
+    2.354753190954774
+   ],
+   "buffer_s": 22.743669017140434,
+   "est_mbps": 1.4128363417135958,
+   "volatility": 0.6634831869717049,
+   "trend": -0.27604187482069453,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 28,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.38908163316582917,
+    0.6644006281407036,
+    1.1466116834170856,
+    2.1920790201005027
+   ],
+   "buffer_s": 4.064277093763666,
+   "est_mbps": 5.202268434253177,
+   "volatility": 0.8927983691830824,
+   "trend": -0.059896424083046,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 14,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4441156752730884,
+    0.7477407000993048,
+    1.4109351390268123,
+    3.0145244141012912
+   ],
+   "buffer_s": 28.804189089686126,
+   "est_mbps": 0.7534679227445753,
+   "volatility": 0.3372894890777771,
+   "trend": -0.015549041396453602,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 19,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4488743644488579,
+    0.7299039572989076,
+    1.277467810327706,
+    2.6240481479642503
+   ],
+   "buffer_s": 17.312157276303594,
+   "est_mbps": 0.19120636051354256,
+   "volatility": 0.678593830216903,
+   "trend": 0.37086074504346345,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 17,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.376862135678392,
+    0.6143841457286433,
+    1.0786526884422112,
+    2.1917960050251257
+   ],
+   "buffer_s": 15.558172657630873,
+   "est_mbps": 0.5023071176994938,
+   "volatility": 0.6846218260635606,
+   "trend": -0.4076082492888875,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 14,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4441156752730884,
+    0.7477407000993048,
+    1.4109351390268123,
+    3.0145244141012912
+   ],
+   "buffer_s": 4.256806003447093,
+   "est_mbps": 3.0371859710372346,
+   "volatility": 0.2667281426431953,
+   "trend": 0.027634148377176905,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 34,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3654757547169811,
+    0.5921800248262165,
+    0.9978491410129094,
+    1.937832457795432
+   ],
+   "buffer_s": 10.136741082520363,
+   "est_mbps": 1.6934897811531442,
+   "volatility": 0.5309080599753739,
+   "trend": -0.13935233102612976,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 4.848623370703832,
+   "est_mbps": 0.33266724971947137,
+   "volatility": 0.8923490635748229,
+   "trend": -0.14268686643655948,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 20.42368137650444,
+   "est_mbps": 1.6388668482872195,
+   "volatility": 0.6321555554054452,
+   "trend": 0.2395312921518529,
+   "target_idx": 2,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 43,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39936016385302886,
+    0.663280719960278,
+    1.180191941410129,
+    2.5705395084409135
+   ],
+   "buffer_s": 0.17618350613000655,
+   "est_mbps": 0.33556453408307135,
+   "volatility": 0.2999447245984019,
+   "trend": 0.4345035875322458,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 10,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.40507535749751733,
+    0.6847734707050646,
+    1.2011619513406158,
+    2.412694026812314
+   ],
+   "buffer_s": 24.169036026983353,
+   "est_mbps": 0.1557411407498936,
+   "volatility": 0.2205155228812465,
+   "trend": 0.23014458968988516,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 12.722033810552468,
+   "est_mbps": 0.3586194539779305,
+   "volatility": 0.02289071122470031,
+   "trend": 0.004615637149126973,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 9,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4383342964824121,
+    0.7236729899497488,
+    1.2741533919597992,
+    2.551443844221106
+   ],
+   "buffer_s": 0.7788153787400393,
+   "est_mbps": 0.5638667995786522,
+   "volatility": 0.07788552336005625,
+   "trend": 0.23187278707505335,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 4.015227696157013,
+   "est_mbps": 1.5277046992476733,
+   "volatility": 0.8570087445806401,
+   "trend": -0.13119837171251575,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 28,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.38908163316582917,
+    0.6644006281407036,
+    1.1466116834170856,
+    2.1920790201005027
+   ],
+   "buffer_s": 35.628650701815566,
+   "est_mbps": 0.25061904442994576,
+   "volatility": 0.6237645645946044,
+   "trend": -0.29010548746250225,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 12,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.40632947236180905,
+    0.6989316834170854,
+    1.1989855527638191,
+    2.451156809045226
+   ],
+   "buffer_s": 1.412088663196216,
+   "est_mbps": 7.321052716967473,
+   "volatility": 0.2197219543055293,
+   "trend": 0.6066765852737291,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 42,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3870304716981132,
+    0.6714396077457795,
+    1.1748024677259186,
+    2.3851555958291955
+   ],
+   "buffer_s": 2.525771685591764,
+   "est_mbps": 0.3316824066490143,
+   "volatility": 0.6412114742221591,
+   "trend": -0.014692798546720282,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 41,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3654788190954774,
+    0.5985320854271358,
+    1.0544356030150754,
+    2.094872989949749
+   ],
+   "buffer_s": 28.78260767491611,
+   "est_mbps": 1.1129980484669826,
+   "volatility": 0.08686397369158058,
+   "trend": -0.15650255271059488,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 20.450217934845366,
+   "est_mbps": 0.8472381593392123,
+   "volatility": 0.8561523586581358,
+   "trend": -0.2119602196075555,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 30,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3913903525322741,
+    0.635333947368421,
+    1.0544862810327706,
+    2.0380191509433967
+   ],
+   "buffer_s": 2.037443028902419,
+   "est_mbps": 2.732165238922617,
+   "volatility": 0.5184525441346859,
+   "trend": -0.3302230499172066,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "g3",
+   "segment": 19,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4488743644488579,
+    0.7299039572989076,
+    1.277467810327706,
+    2.6240481479642503
+   ],
+   "buffer_s": 3.492421289478247,
+   "est_mbps": 7.246779788070851,
+   "volatility": 0.4851322717636504,
+   "trend": 0.12189622772918249,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 10.106149060048391,
+   "est_mbps": 1.2846607102840977,
+   "volatility": 0.34332982126097433,
+   "trend": 0.008956046087589853,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 40,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4012271608040201,
+    0.6641787185929648,
+    1.1709252512562816,
+    2.365084849246231
+   ],
+   "buffer_s": 36.266080956099664,
+   "est_mbps": 1.0653459960530818,
+   "volatility": 0.4188511133323387,
+   "trend": 0.6812658940147297,
+   "target_idx": 2,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 27,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3970578798411122,
+    0.6690912462760675,
+    1.1309001837140018,
+    2.235702567030785
+   ],
+   "buffer_s": 16.68022683651664,
+   "est_mbps": 1.6473412701709083,
+   "volatility": 0.8332814216596108,
+   "trend": 0.19929387323830255,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 32,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.395745351758794,
+    0.6593819346733668,
+    1.1454892713567841,
+    2.2601746984924627
+   ],
+   "buffer_s": 14.011018284990286,
+   "est_mbps": 0.41909351520343696,
+   "volatility": 0.5608233223157139,
+   "trend": -0.6778491747327138,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 26.132217085196707,
+   "est_mbps": 0.3043802021456578,
+   "volatility": 0.8731403583314348,
+   "trend": -0.27383036926661825,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 12,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.40632947236180905,
+    0.6989316834170854,
+    1.1989855527638191,
+    2.451156809045226
+   ],
+   "buffer_s": 14.00850372671161,
+   "est_mbps": 1.1836204887441353,
+   "volatility": 0.26155790578529,
+   "trend": 0.005388292540440571,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 10.265220813106538,
+   "est_mbps": 0.4279416973450102,
+   "volatility": 0.12099509212879139,
+   "trend": -0.27012246288154507,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 11,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3895265988083416,
+    0.6963722790466732,
+    1.2546149801390267,
+    2.639905148957299
+   ],
+   "buffer_s": 8.224506226297095,
+   "est_mbps": 0.4743239335673002,
+   "volatility": 0.35923219071666146,
+   "trend": 0.6062668298991425,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 44,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3859861557788945,
+    0.6152878643216081,
+    1.029313190954774,
+    2.035153592964824
+   ],
+   "buffer_s": 3.5933301323478792,
+   "est_mbps": 0.718895958631777,
+   "volatility": 0.45464556333275563,
+   "trend": 0.014838342527679741,
+   "target_idx": 2,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 0.6841792897915983,
+   "est_mbps": 0.4962456213917486,
+   "volatility": 0.8630049315224553,
+   "trend": -0.06579113868899364,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 15,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.42252441410129093,
+    0.7065347418073485,
+    1.2776600645481628,
+    2.5633943247269118
+   ],
+   "buffer_s": 0.4319538524306732,
+   "est_mbps": 0.5319026669376193,
+   "volatility": 0.09778469465911455,
+   "trend": -0.3169757749491155,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 21.676452412974463,
+   "est_mbps": 0.8236668142335181,
+   "volatility": 0.7774770488281912,
+   "trend": 0.05841190494998206,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 34,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3654757547169811,
+    0.5921800248262165,
+    0.9978491410129094,
+    1.937832457795432
+   ],
+   "buffer_s": 2.817753997761187,
+   "est_mbps": 0.416770368658127,
+   "volatility": 0.8926795998655828,
+   "trend": -0.5948749509412398,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 37,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37827721105527645,
+    0.6327447487437186,
+    1.1072468592964824,
+    2.3084335929648243
+   ],
+   "buffer_s": 7.027293830537533,
+   "est_mbps": 2.6153277682791103,
+   "volatility": 0.46470601810021356,
+   "trend": 0.7321385520519671,
+   "target_idx": 2,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 36.7748653232978,
+   "est_mbps": 2.3813534639607155,
+   "volatility": 0.3684176430823195,
+   "trend": 0.2654248300544714,
+   "target_idx": 3,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 4.9726680306421835,
+   "est_mbps": 1.0825871077696847,
+   "volatility": 0.04452474577685709,
+   "trend": -0.18900920994136758,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 24,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4113449497487437,
+    0.718278015075377,
+    1.242479824120603,
+    2.613486859296483
+   ],
+   "buffer_s": 24.088480611185727,
+   "est_mbps": 6.2156824859998085,
+   "volatility": 0.29597227478642035,
+   "trend": -0.2859890769216013,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 38,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3602928351539225,
+    0.610054900695134,
+    1.0898896573982124,
+    2.4702161717974183
+   ],
+   "buffer_s": 4.7535420339597945,
+   "est_mbps": 2.0089397123855326,
+   "volatility": 0.2645043560461044,
+   "trend": 0.04983725194278731,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 14,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4441156752730884,
+    0.7477407000993048,
+    1.4109351390268123,
+    3.0145244141012912
+   ],
+   "buffer_s": 25.00024361702751,
+   "est_mbps": 0.8949970754732051,
+   "volatility": 0.13271700569588812,
+   "trend": 0.06622795138388364,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 31,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.37689501986097323,
+    0.6522364299900695,
+    1.1451238182720953,
+    2.204304751737835
+   ],
+   "buffer_s": 34.27357438124086,
+   "est_mbps": 1.5815655869994247,
+   "volatility": 0.8852992487173691,
+   "trend": -0.43873874368810645,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 36,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.5332134924623115,
+    0.8461381155778894,
+    1.5341236432160805,
+    3.010159824120603
+   ],
+   "buffer_s": 4.367539388234423,
+   "est_mbps": 3.431175173333154,
+   "volatility": 0.7823157968886196,
+   "trend": -0.06375441078592077,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 41,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3654788190954774,
+    0.5985320854271358,
+    1.0544356030150754,
+    2.094872989949749
+   ],
+   "buffer_s": 1.3290517105416544,
+   "est_mbps": 1.821403905289026,
+   "volatility": 0.8382982911974075,
+   "trend": -0.05422505061872817,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 21,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4449851507537688,
+    0.7759198241206031,
+    1.3354148994974875,
+    2.657423341708543
+   ],
+   "buffer_s": 21.996349583263353,
+   "est_mbps": 3.0827005217855747,
+   "volatility": 0.5895533141790072,
+   "trend": 0.22773510264992158,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 23.92564229504588,
+   "est_mbps": 0.8631847537041962,
+   "volatility": 0.34615087539014927,
+   "trend": -0.21535291334649245,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 22.270278219533814,
+   "est_mbps": 5.091980526150299,
+   "volatility": 0.6355295538786228,
+   "trend": 0.194327940079702,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 4,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.36399499999999996,
+    0.5784142,
+    0.9697229999999999,
+    1.8842797999999998
+   ],
+   "buffer_s": 11.29997791283027,
+   "est_mbps": 4.075593146587409,
+   "volatility": 0.2675691127506538,
+   "trend": 0.7358223376290475,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 28,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.38908163316582917,
+    0.6644006281407036,
+    1.1466116834170856,
+    2.1920790201005027
+   ],
+   "buffer_s": 31.45262009729374,
+   "est_mbps": 6.964758356543266,
+   "volatility": 0.7892771346287872,
+   "trend": -0.28416336883893617,
+   "target_idx": 0,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 13,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37350615577889446,
+    0.6266245477386935,
+    1.1729690703517588,
+    2.5627982160804024
+   ],
+   "buffer_s": 19.970443670126773,
+   "est_mbps": 0.4002652015736165,
+   "volatility": 0.3670518553297099,
+   "trend": -0.049290866875359836,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 25,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.440215703517588,
+    0.7422265577889448,
+    1.2819684673366836,
+    2.541618718592965
+   ],
+   "buffer_s": 19.838560008407782,
+   "est_mbps": 7.672320781246271,
+   "volatility": 0.0782080579017115,
+   "trend": 0.013694112546960869,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 7,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4297379195630585,
+    0.7270407994041707,
+    1.2959067378351539,
+    2.542398892750745
+   ],
+   "buffer_s": 22.237339093676184,
+   "est_mbps": 5.986262295552978,
+   "volatility": 0.07631889197591141,
+   "trend": -0.34541574067138303,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 6,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4818912462760675,
+    0.8075365292949355,
+    1.387897999006951,
+    2.690776251241311
+   ],
+   "buffer_s": 27.87262853000182,
+   "est_mbps": 6.211976727073261,
+   "volatility": 0.2305156556941911,
+   "trend": -0.0014896204506838569,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 41,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3654788190954774,
+    0.5985320854271358,
+    1.0544356030150754,
+    2.094872989949749
+   ],
+   "buffer_s": 24.051444821050385,
+   "est_mbps": 5.752528958808371,
+   "volatility": 0.8709479696036071,
+   "trend": 0.269033200272562,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 43,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39936016385302886,
+    0.663280719960278,
+    1.180191941410129,
+    2.5705395084409135
+   ],
+   "buffer_s": 24.549283345078592,
+   "est_mbps": 0.2585475250556132,
+   "volatility": 0.3457789002015374,
+   "trend": 0.2475152338183046,
+   "target_idx": 0,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 1,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.44148940000000003,
+    0.7567102,
+    1.321243,
+    2.4617502
+   ],
+   "buffer_s": 11.361603567302744,
+   "est_mbps": 5.637404903609434,
+   "volatility": 0.3275136082483579,
+   "trend": -0.2671632917409623,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 3,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 2,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.384411,
+    0.6402302,
+    1.1185326,
+    2.1844957999999997
+   ],
+   "buffer_s": 27.801531705820466,
+   "est_mbps": 1.6182116739947252,
+   "volatility": 0.6046637878818926,
+   "trend": -0.07427340015226148,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 23,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.4053264001986097,
+    0.665737125124131,
+    1.1487718818272095,
+    2.3037764498510427
+   ],
+   "buffer_s": 20.172863855653567,
+   "est_mbps": 2.0485002563430066,
+   "volatility": 0.5549828889655786,
+   "trend": -0.3591329068244935,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 11.00096823471186,
+   "est_mbps": 6.28192827785734,
+   "volatility": 0.1544071120886784,
+   "trend": -0.10121331374548476,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 16.947367418869693,
+   "est_mbps": 0.20239634749037033,
+   "volatility": 0.6366645960297108,
+   "trend": -0.45927198129959573,
+   "target_idx": 1,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 20.45273350289783,
+   "est_mbps": 1.726651048352152,
+   "volatility": 0.8905831416300518,
+   "trend": 0.19980129294190133,
+   "target_idx": 2,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 30,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3913903525322741,
+    0.635333947368421,
+    1.0544862810327706,
+    2.0380191509433967
+   ],
+   "buffer_s": 17.313064330991203,
+   "est_mbps": 1.0670946851753125,
+   "volatility": 0.25306394305360264,
+   "trend": -0.29526026853394044,
+   "target_idx": 3,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 20,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.3719013316582915,
+    0.6347371105527638,
+    1.0737304773869347,
+    2.124740728643216
+   ],
+   "buffer_s": 33.47766077856554,
+   "est_mbps": 0.5887973319239662,
+   "volatility": 0.5572278763393398,
+   "trend": 0.07130317488553765,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 26.0106091174521,
+   "est_mbps": 0.26031200114943664,
+   "volatility": 0.8688467965011613,
+   "trend": -0.1901554473584098,
+   "target_idx": 1,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 5,
+   "seg_duration_s": 5.0,
+   "loads": [
+    0.4374014,
+    0.7057566,
+    1.2050078,
+    2.3051454
+   ],
+   "buffer_s": 13.049549457448077,
+   "est_mbps": 0.4287598681453212,
+   "volatility": 0.457791511748917,
+   "trend": 0.21649953346093134,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 3.9547405600655434,
+   "est_mbps": 0.5385217530129353,
+   "volatility": 0.5923557050091425,
+   "trend": 0.41941528220894836,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": true
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 37,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37827721105527645,
+    0.6327447487437186,
+    1.1072468592964824,
+    2.3084335929648243
+   ],
+   "buffer_s": 17.879370657945177,
+   "est_mbps": 2.689553849139818,
+   "volatility": 0.41771727660639274,
+   "trend": 0.4774771143042298,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 11,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3895265988083416,
+    0.6963722790466732,
+    1.2546149801390267,
+    2.639905148957299
+   ],
+   "buffer_s": 2.7122879774941837,
+   "est_mbps": 5.119677133820295,
+   "volatility": 0.05143423809303232,
+   "trend": 0.02555031598384398,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 27,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3970578798411122,
+    0.6690912462760675,
+    1.1309001837140018,
+    2.235702567030785
+   ],
+   "buffer_s": 19.765674576069628,
+   "est_mbps": 1.2368524524742537,
+   "volatility": 0.6250349194003991,
+   "trend": 0.05611112484146422,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 45,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4246048492462312,
+    0.7342056532663318,
+    1.1879431407035177,
+    2.461880829145729
+   ],
+   "buffer_s": 13.815493027967873,
+   "est_mbps": 0.9326186771675175,
+   "volatility": 0.506518707759805,
+   "trend": 0.054734428792940874,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 1.929062672560597,
+   "est_mbps": 5.238440200599857,
+   "volatility": 0.31913747924168273,
+   "trend": 0.42934400895704705,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 30,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3913903525322741,
+    0.635333947368421,
+    1.0544862810327706,
+    2.0380191509433967
+   ],
+   "buffer_s": 4.458106615650756,
+   "est_mbps": 1.0724278573211088,
+   "volatility": 0.10608552545209197,
+   "trend": 0.37911105544595924,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 16,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4333204271356784,
+    0.6913674623115579,
+    1.1978920854271358,
+    2.354753190954774
+   ],
+   "buffer_s": 25.8143895993545,
+   "est_mbps": 0.2620957755481127,
+   "volatility": 0.5219223782571017,
+   "trend": 0.12479569962928909,
+   "target_idx": 1,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 22,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.430742090367428,
+    0.757683897715988,
+    1.283756588877855,
+    2.4943305710029793
+   ],
+   "buffer_s": 15.848143794224931,
+   "est_mbps": 3.9027896716424673,
+   "volatility": 0.893188450370671,
+   "trend": -0.14703854225193388,
+   "target_idx": 0,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 14.424781777021739,
+   "est_mbps": 0.654356031498732,
+   "volatility": 0.5611991962609408,
+   "trend": -0.20387908767289878,
+   "target_idx": 3,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 13,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.37350615577889446,
+    0.6266245477386935,
+    1.1729690703517588,
+    2.5627982160804024
+   ],
+   "buffer_s": 27.8690791333033,
+   "est_mbps": 3.579094646200196,
+   "volatility": 0.21028948314496598,
+   "trend": 0.10070829669417974,
+   "target_idx": 1,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 1,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 10,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.40507535749751733,
+    0.6847734707050646,
+    1.2011619513406158,
+    2.412694026812314
+   ],
+   "buffer_s": 16.11596404764857,
+   "est_mbps": 0.31828382372639713,
+   "volatility": 0.08103691095502212,
+   "trend": 0.17155637618716826,
+   "target_idx": 2,
+   "current_idx": 0,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 26.795247359235898,
+   "est_mbps": 1.968910328563018,
+   "volatility": 0.16834673836988429,
+   "trend": 0.4741216757439398,
+   "target_idx": 3,
+   "current_idx": 2,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": true,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 8,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.4752211306532664,
+    0.787721231155779,
+    1.3632388190954776,
+    2.613692688442211
+   ],
+   "buffer_s": 15.956868773879675,
+   "est_mbps": 2.174767038389456,
+   "volatility": 0.4655691930469783,
+   "trend": -0.3484252988063769,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 39,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.39966363952333667,
+    0.664766320754717,
+    1.1598844935451837,
+    2.245010213505462
+   ],
+   "buffer_s": 2.4576766432652697,
+   "est_mbps": 4.435276067312103,
+   "volatility": 0.6133608659276847,
+   "trend": 0.4402508470235698,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 18,
+   "seg_duration_s": 5.035,
+   "loads": [
+    0.3844231231380338,
+    0.6209673138033763,
+    1.0839504319761668,
+    2.1091881678252236
+   ],
+   "buffer_s": 2.539477143598986,
+   "est_mbps": 6.566700411131499,
+   "volatility": 0.07732827109547956,
+   "trend": 0.027581634345080666,
+   "target_idx": 2,
+   "current_idx": 3,
+   "expected": {
+    "executed_idx": 2,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  },
+  {
+   "governor": "c1",
+   "segment": 33,
+   "seg_duration_s": 4.975,
+   "loads": [
+    0.34240826633165833,
+    0.5322358040201005,
+    0.8965839447236181,
+    1.784564648241206
+   ],
+   "buffer_s": 17.641825765217888,
+   "est_mbps": 1.12069580911413,
+   "volatility": 0.17526895745520216,
+   "trend": -0.2339139434071027,
+   "target_idx": 0,
+   "current_idx": 1,
+   "expected": {
+    "executed_idx": 0,
+    "is_vetoed": false,
+    "predstall_capped": false
+   }
+  }
+ ]
+}
