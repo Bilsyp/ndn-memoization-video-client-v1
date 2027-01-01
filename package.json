@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:governor": "node --test src/abr/shared/governor-v43.test.mjs"
   },
   "devDependencies": {
     "vite": "^8.0.1"
